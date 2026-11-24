@@ -39,6 +39,11 @@ window.api = {
   download: (id, k, o) => call('yt:download', id, k, o), openDownloads: none, relaunch: () => location.reload(), quit: () => B.finish && B.finish(),
   streamStats: () => Promise.resolve([]), relatedMore: (id) => call('yt:related-more', id), playerCheck: none,
   spellSuggest: () => null,
+  engineStatus: () => (B.ytdlpStatus ? B.ytdlpStatus() : 'not available'),
+  engineUpdate: () => new Promise((res, rej) => {
+    if (!B.ytdlpUpdate) return rej(new Error('The video engine is not available.'));
+    const id = 'u' + Date.now(); window.__yd = window.__yd || {}; window.__yd[id] = { res, rej }; B.ytdlpUpdate(id);
+  }),
   devLog: (s) => call('dev:log', s), devLogClear: () => call('dev:logClear'), devVerbose: (o) => call('dev:verbose', o),
   session: '', showFile: none, setZoom: () => {},
   authStatus: () => call('auth:status'), authBegin: () => call('auth:begin'), authCancel: () => call('auth:cancel'), authSwitch: (id) => call('auth:switch', id),

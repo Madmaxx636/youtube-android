@@ -22,7 +22,12 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
+        // The video engine (Python and yt-dlp) is a native library per processor type; phones and tablets from the last years are arm64.
+        ndk { abiFilters += listOf("arm64-v8a") }
     }
+
+    // yt-dlp's Python is unpacked from the native libraries at run time, so they must be stored in the package unpacked.
+    packaging { jniLibs { useLegacyPackaging = true } }
 
     // The app's pages and scripts live in ../../www and are copied into the package as assets.
     sourceSets["main"].assets.srcDir("../../www")
@@ -48,4 +53,6 @@ android {
 
 dependencies {
     implementation("androidx.webkit:webkit:1.12.1")
+    // yt-dlp on the phone: it finds the video and sound addresses, as it does in the desktop app.
+    implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
 }

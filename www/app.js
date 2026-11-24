@@ -141,6 +141,7 @@ const ACTIONS = {
   copyDevLog() { const t = $('#dev-log')?.innerText; api.copy(t || ''); toast('Log copied'); },
   async clearDevLog() { devBuf.length = 0; mainLogT = 0; await api.devLogClear(); paintLogView(true); },
   async devOff() { await save({ devMode: false, devVerbose: false }); sTab = 'about'; renderSettings(); toast('Developer options off'); },
+  async updateEngine() { toast('Updating the video engine…'); try { toast('Video engine: ' + (await api.engineUpdate())); } catch (e) { toast('Update failed: ' + e.message); } },
   copyMediaLog() { api.copy(mlogBuf.length ? mlogBuf.join('\n') : 'Nothing has gone wrong with the sound or the stream since the app started.'); toast('Playback log copied'); },
   async testNotify() { const ok = await api.notify('test', 'YouTube Desktop', 'This is how a notification looks.'); if (!ok) toast('Notifications are switched off.'); },
   async checkUpdate() { toast('Checking for updates…'); const u = await api.updateCheck(); if (u.status === 'none') toast(`You have the latest version (${u.current}).`); else if (u.status === 'error') toast('Could not check: ' + u.error); },
@@ -194,7 +195,8 @@ function settingRow(it) {
     case 'info': row.className = 'sinfo'; row.textContent = it.text; break;
     case 'about': {
       row.className = 'about-row';
-      row.innerHTML = `<div class="ab-name">YouTube Desktop</div><div class="ab-ver">Version …</div><div class="ab-note">A desktop client for YouTube.</div>`;
+      row.innerHTML = `<div class="ab-name">YouTube Desktop</div><div class="ab-ver">Version …</div><div class="ab-eng"></div><div class="ab-note">A client for YouTube.</div>`;
+      const eng = () => { try { row.querySelector('.ab-eng').textContent = 'Video engine: ' + (api.engineStatus ? api.engineStatus() : ''); } catch {} }; eng(); setTimeout(eng, 4000);
       api.updateState().then((u) => { row.querySelector('.ab-ver').textContent = 'Version ' + (u.current || ''); }).catch(() => {});
       // Like Android's build number: press and hold the name for five seconds to unlock the developer options.
       let tm = 0; const nm = row.querySelector('.ab-name'), stop = () => { clearTimeout(tm); nm.classList.remove('holding'); };

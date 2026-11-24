@@ -52,6 +52,7 @@ public class MainActivity extends Activity {
     private View customView;
     private WebChromeClient.CustomViewCallback customCallback;
     private final ExecutorService net = Executors.newFixedThreadPool(6);
+    private VideoEngine engine;
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     @Override
@@ -66,6 +67,7 @@ public class MainActivity extends Activity {
                 .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
                 .build();
 
+        engine = new VideoEngine(this);
         web = new WebView(this);
         web.setBackgroundColor(0xFF0F0F0F);
         WebSettings s = web.getSettings();
@@ -209,6 +211,20 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void finish() { runOnUiThread(MainActivity.this::finish); }
 
+        /** Runs yt-dlp (arguments as a JSON array, the address last); the answer comes back through window.__ytdlpDone. */
+        @JavascriptInterface
+        public void ytdlp(final String id, final String argsJson) {
+            engine.run(argsJson, (out, err) -> callback("__ytdlpDone", id, out, err));
+        }
+
+        @JavascriptInterface
+        public void ytdlpUpdate(final String id) {
+            engine.update((out, err) -> callback("__ytdlpDone", id, out, err));
+        }
+
+        @JavascriptInterface
+        public String ytdlpStatus() { return engine.status(); }
+
         @JavascriptInterface
         public void fetch(final String requestJson) {
             net.execute(() -> doFetch(requestJson));
@@ -266,6 +282,11 @@ public class MainActivity extends Activity {
             if (c != null) c.disconnect();
             return null;
         }
+    }
+
+    private void callback(String fn, String id, String out, String err) {
+        final String js = "window." + fn + "(" + JSONObject.quote(id) + "," + JSONObject.quote(out == null ? "" : out) + "," + JSONObject.quote(err == null ? "" : err) + ")";
+        runOnUiThread(() -> { if (web != null) web.evaluateJavascript(js, null); });
     }
 
     private void done(String id, int status, String headers, String b64, String error) {

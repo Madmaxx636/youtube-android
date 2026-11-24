@@ -362,6 +362,67 @@ function videoInfo(id) {
   return p;
 }
 
+
+// ---------- yt-dlp on the phone (the shell runs it) ----------
+const DEF = { quality: 'auto', fps: 0, codec: 'auto', maxVideoBitrate: 0, audioCodec: 'auto', maxAudioBitrate: 0, dataSaverRes: '480', powerRes: '720' };
+const cfg2 = () => ({ ...DEF, ...store.read() });
+const num = (v) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0; };
+function vcodecFilter(c) {
+  return c === 'avc1' ? "[vcodec^=avc1]" : c === 'vp9' ? "[vcodec~='^vp0?9']" : c === 'av01' ? "[vcodec^=av01]" : '';
+}
+function acodecFilter(c) { return c === 'aac' ? '[acodec^=mp4a]' : c === 'opus' ? '[acodec=opus]' : ''; }
+// Streaming format: strictest match first, then progressively looser fallbacks so something always plays.
+// Highest bitrate first: at the chosen resolution take the format with the most video and audio bitrate (yt-dlp's own
+// default order prefers newer codecs even when they carry less data).
+// 'lang' goes first so the original audio always wins over dubbed tracks (the bitrate order alone picked a dub on some videos).
+const sortArgs = (c) => {
+  const f = [];
+  if (c.audioLang !== 'any') f.push('lang');
+  // 'proto' keeps plain https formats ahead of the HLS ones: HLS lists an estimated peak bitrate that is often far above what the
+  // file really holds, so sorting by it picked slow-starting HLS streams with no extra quality.
+  if (c.maxBitrate !== false) f.push('res', 'fps', 'proto', 'vbr', 'tbr', 'abr', 'asr');
+  return f.length ? ['-S', f.join(',')] : [];
+};
+// A specific audio language (say "es") is asked for first; if the video has no such track the normal pick is used.
+const audioLangFilter = (c) => (/^[a-z]{2,3}(-[A-Za-z0-9]+)?$/.test(c.audioLang || '') ? `[language^=${c.audioLang}]` : '');
+function streamFormat(quality, c, perf = {}) {
+  const abrCap = perf.data ? Math.min(num(c.maxAudioBitrate) || 999, 96) : num(c.maxAudioBitrate);
+  const abr = abrCap && abrCap < 999 ? `[abr<=${abrCap}]` : '';
+  const ac = acodecFilter(c.audioCodec);
+  const lf = audioLangFilter(c);
+  if (quality === 'audio') return [lf && `ba${lf}${ac}${abr}`, `ba${ac}${abr}`, `ba${abr}`, 'ba'].filter(Boolean).join('/');
+  let cap = quality === 'best' || quality === 'auto' ? 0 : num(quality) || 0; // 'auto' now means the highest the video offers
+  // Data saver and power saving cap the picture size (and so prefer H.264 below, which most devices decode in hardware).
+  const lim = Math.min(perf.data ? num(c.dataSaverRes) || 480 : Infinity, perf.power ? num(c.powerRes) || 720 : Infinity);
+  if (Number.isFinite(lim)) cap = cap ? Math.min(cap, lim) : lim;
+  const h = cap ? `[height<=${cap}]` : '';
+  const fps = num(c.fps) ? `[fps<=${num(c.fps)}]` : '';
+  const br = num(c.maxVideoBitrate) ? `[tbr<=${num(c.maxVideoBitrate)}]` : '';
+  // "auto" prefers H.264 up to 1080p (best hardware decoding); above that YouTube only offers VP9/AV1.
+  const vc = c.codec === 'auto' ? (cap && cap <= 1080 ? vcodecFilter('avc1') : '') : vcodecFilter(c.codec);
+  return [lf && `bv*${h}${fps}${br}${vc}+ba${lf}${ac}${abr}`, `bv*${h}${fps}${br}${vc}+ba${ac}${abr}`, `bv*${h}${fps}${br}+ba${abr}`, `bv*${h}${fps}+ba`, `bv*${h}+ba`, `b${h}`].filter(Boolean).join('/');
+}
+window.__yd = {};
+window.__ytdlpDone = (id, out, err) => { const p = window.__yd[id]; if (!p) return; delete window.__yd[id]; if (err) p.rej(new Error(err)); else p.res(out); };
+const engineReady = () => !!(window.AndroidBridge && window.AndroidBridge.ytdlp);
+const ytdlp = (args) => new Promise((res, rej) => {
+  const id = Math.random().toString(36).slice(2); window.__yd[id] = { res, rej };
+  window.AndroidBridge.ytdlp(id, JSON.stringify(args));
+});
+const ytdlpCache = new Map();
+async function ytdlpStreams(id, quality, perf) {
+  const c = cfg2(), q = quality || c.quality || 'auto', key = JSON.stringify([id, q, c.codec, c.fps, c.audioCodec, c.audioLang, c.maxVideoBitrate, c.maxAudioBitrate, !!perf?.data, !!perf?.power]);
+  const hit = ytdlpCache.get(key); if (hit && Date.now() - hit.at < 25 * 60 * 1000) return hit.v;
+  const args = ['-g', '-f', streamFormat(q, c, perf || {}), ...(perf?.data || perf?.power ? [] : sortArgs(c)), '--no-playlist', `https://www.youtube.com/watch?v=${id}`];
+  // Skipping yt-dlp's HLS lookup saves most of a second; the odd video that only has HLS is asked again the full way.
+  const out = await ytdlp(['--extractor-args', 'youtube:skip=hls', ...args]).catch(() => ytdlp(args));
+  const lines = out.trim().split('\n').filter(Boolean);
+  if (!lines.length) throw new Error('No playable stream found.');
+  const v = q === 'audio' ? { video: null, audio: lines[0] } : lines.length > 1 ? { video: lines[0], audio: lines[1] } : { video: lines[0], audio: null };
+  ytdlpCache.set(key, { v, at: Date.now() }); capMap(ytdlpCache, 20);
+  return v;
+}
+
 // ---------- streams: youtubei.js asks YouTube as the Android app does and unscrambles the addresses; the page plays them directly ----------
 const cfg = () => store.read();
 const resolveCache2 = new Map();
@@ -563,11 +624,13 @@ export const handlers = {
     try { const v = await ch.getVideos(); vids = collectVideos(v.videos || v.contents?.contents || []); } catch {}
     return { id, name: txt(ch.metadata?.title), avatar: thumb(ch.metadata?.avatar), description: ch.metadata?.description || '', videos: vids };
   },
-  async 'yt:stream'(id, quality) {
+  async 'yt:stream'(id, quality, forceProxy, safe, perf) {
     checkId(id);
     const q = quality || cfg().quality || 'auto', key = id + '|' + q, hit = resolveCache2.get(key);
     if (hit && Date.now() - hit.at < 20 * 60 * 1000) return hit.v;
-    const v = await pickStreams(id, q);
+    let v = null;
+    if (engineReady()) { try { v = await ytdlpStreams(id, q, perf); } catch (e) { dlog('warn', 'yt-dlp:', e); } }
+    if (!v) v = await pickStreams(id, q);   // (only the first minute plays that way, but it is better than nothing)
     resolveCache2.set(key, { v, at: Date.now() }); capMap(resolveCache2, 20);
     return v;
   },

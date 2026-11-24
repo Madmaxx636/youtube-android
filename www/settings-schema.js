@@ -83,6 +83,7 @@ const SCHEMA = {
         { key: 'bufferMaxMB', type: 'select', label: 'Most the buffer may hold', options: opt(['256', '256 MB'], ['512', '512 MB'], ['1024', '1 GB'], ['2048', '2 GB'], ['4096', '4 GB']), hint: 'Big buffers are kept in a temporary folder on disk (emptied when you quit), so memory stays low. A few minutes of 4K is about a gigabyte.', when: (s) => s.bufferProxy !== false },
       ] },
       { title: 'Troubleshooting', items: [
+        { type: 'button', label: 'Update the video engine now (yt-dlp; it also updates itself once a day)', action: 'updateEngine' },
         { type: 'button', label: 'Copy the playback log (what went wrong with the sound or the stream, for bug reports)', action: 'copyMediaLog' },
       ] },
       { title: 'Audio', items: [

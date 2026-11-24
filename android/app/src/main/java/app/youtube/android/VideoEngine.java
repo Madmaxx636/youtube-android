@@ -1,0 +1,105 @@
+package app.youtube.android;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import com.yausername.youtubedl_android.YoutubeDL;
+import com.yausername.youtubedl_android.YoutubeDLRequest;
+import com.yausername.youtubedl_android.YoutubeDLResponse;
+
+import org.json.JSONArray;
+
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * yt-dlp running on the phone. It finds the video and sound addresses for a video (the page gives it the same options the desktop
+ * app uses) and keeps itself up to date, because YouTube changes often and a stale copy stops finding streams.
+ */
+final class VideoEngine {
+    interface Done { void result(String out, String error); }
+
+    private static final long UPDATE_EVERY_MS = 24L * 3600 * 1000;
+    private final Context app;
+    private final ExecutorService worker = Executors.newFixedThreadPool(2);
+    private final ExecutorService starter = Executors.newSingleThreadExecutor();
+    private volatile boolean ready = false;
+    private volatile String initError = null;
+    private volatile String version = "";
+
+    VideoEngine(Context context) {
+        app = context.getApplicationContext();
+        // Unpacking Python takes a few seconds the first time, so it happens in the background right away.
+        starter.execute(() -> {
+            try {
+                YoutubeDL.getInstance().init(app);
+                ready = true;
+                try { version = String.valueOf(YoutubeDL.getInstance().version(app)); } catch (Throwable ignored) { }
+                maybeUpdate(false);
+            } catch (Throwable t) {
+                initError = String.valueOf(t.getMessage() != null ? t.getMessage() : t);
+            }
+        });
+    }
+
+    String status() {
+        return ready ? "ready " + version : initError != null ? "error " + initError : "starting";
+    }
+
+    /** Runs yt-dlp with the given arguments (a JSON array of strings, the last one the address) and returns what it printed. */
+    void run(String argsJson, Done done) {
+        worker.execute(() -> {
+            try {
+                waitUntilReady();
+                JSONArray a = new JSONArray(argsJson);
+                if (a.length() < 1) throw new IllegalArgumentException("No address.");
+                YoutubeDLRequest req = new YoutubeDLRequest(a.getString(a.length() - 1));
+                for (int i = 0; i < a.length() - 1; i++) {
+                    String o = a.getString(i);
+                    if (o.startsWith("-") && i + 1 < a.length() - 1 && !a.getString(i + 1).startsWith("-")) { req.addOption(o, a.getString(i + 1)); i++; }
+                    else req.addOption(o);
+                }
+                req.addOption("--no-warnings");
+                YoutubeDLResponse r = YoutubeDL.getInstance().execute(req);
+                done.result(r.getOut(), null);
+            } catch (Throwable t) {
+                done.result(null, String.valueOf(t.getMessage() != null ? t.getMessage() : t));
+            }
+        });
+    }
+
+    void update(Done done) {
+        worker.execute(() -> {
+            try {
+                waitUntilReady();
+                String r = String.valueOf(maybeUpdate(true));
+                done.result(r, null);
+            } catch (Throwable t) {
+                done.result(null, String.valueOf(t.getMessage() != null ? t.getMessage() : t));
+            }
+        });
+    }
+
+    private void waitUntilReady() throws Exception {
+        for (int i = 0; i < 240 && !ready; i++) {
+            if (initError != null) throw new IllegalStateException("The video engine could not start: " + initError);
+            Thread.sleep(250);
+        }
+        if (!ready) throw new IllegalStateException("The video engine is still starting. Try again in a moment.");
+    }
+
+    /** Fetches a newer yt-dlp when the last check is more than a day old (or when forced). */
+    private Object maybeUpdate(boolean force) {
+        SharedPreferences p = app.getSharedPreferences("engine", Context.MODE_PRIVATE);
+        long last = p.getLong("lastUpdate", 0);
+        if (!force && System.currentTimeMillis() - last < UPDATE_EVERY_MS) return "recent";
+        try {
+            YoutubeDL.UpdateStatus s = YoutubeDL.getInstance().updateYoutubeDL(app, YoutubeDL.UpdateChannel._STABLE);
+            p.edit().putLong("lastUpdate", System.currentTimeMillis()).apply();
+            try { version = String.valueOf(YoutubeDL.getInstance().version(app)); } catch (Throwable ignored) { }
+            return s == null ? "unknown" : s.toString().toLowerCase() + " " + version;
+        } catch (Throwable t) {
+            return "failed: " + t.getMessage();
+        }
+    }
+}
