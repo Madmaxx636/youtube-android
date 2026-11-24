@@ -21,7 +21,7 @@ const unseal = (r) => JSON.parse(r.data);
 const keyringOk = () => false;
 const store = { read() { return ls.get('settings', {}); }, write(o) { ls.set('settings', o); } };
 const logRing = []; let devVerbose = false;
-const dlog = (level, ...a) => { logRing.push({ t: Date.now(), level, src: 'app', msg: a.map((x) => (typeof x === 'string' ? x : x?.message || JSON.stringify(x))).join(' ').slice(0, 400) }); if (logRing.length > 1000) logRing.shift(); };
+const dlog = (level, ...a) => { if ((level === 'warn' || level === 'error') && window.AndroidBridge && AndroidBridge.log) { try { AndroidBridge.log(level, 'backend: ' + a.map((x) => (typeof x === 'string' ? x : x?.message || '[object]')).join(' ').slice(0, 600)); } catch {} } logRing.push({ t: Date.now(), level, src: 'app', msg: a.map((x) => (typeof x === 'string' ? x : x?.message || JSON.stringify(x))).join(' ').slice(0, 400) }); if (logRing.length > 1000) logRing.shift(); };
 const listeners = { auth: [] };
 export const on = (ev, cb) => (listeners[ev] ||= []).push(cb);
 const pushAuth = (m) => (listeners.auth || []).forEach((cb) => cb(m));

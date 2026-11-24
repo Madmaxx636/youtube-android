@@ -67,6 +67,12 @@ public class MainActivity extends Activity {
                 .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
                 .build();
 
+        AppLog.init(this);
+        final Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((th, e) -> {
+            AppLog.crash("crash in thread " + th.getName(), e);
+            if (prev != null) prev.uncaughtException(th, e);
+        });
         engine = new VideoEngine(this);
         web = new WebView(this);
         web.setBackgroundColor(0xFF0F0F0F);
@@ -90,6 +96,13 @@ public class MainActivity extends Activity {
                     if (m != null) return m;
                 }
                 return loader.shouldInterceptRequest(u);
+            }
+
+            @Override
+            public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
+                AppLog.write("ERROR", "shell", "the page's process stopped (" + (detail.didCrash() ? "crashed" : "killed, probably for memory") + "); reloading");
+                runOnUiThread(() -> recreate());
+                return true;
             }
 
             @Override
@@ -220,6 +233,42 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void ytdlpUpdate(final String id) {
             engine.update((out, err) -> callback("__ytdlpDone", id, out, err));
+        }
+
+        /** The page's warnings and errors go into the log file. */
+        @JavascriptInterface
+        public void log(String level, String msg) { AppLog.write("error".equals(level) ? "ERROR" : "WARN", "page", msg); }
+
+        /** Device and app details, and the end of the log, for a bug report. */
+        @JavascriptInterface
+        public String report() {
+            StringBuilder b = new StringBuilder();
+            b.append("App: ").append(version()).append("\n");
+            b.append("Android ").append(Build.VERSION.RELEASE).append(" (API ").append(Build.VERSION.SDK_INT).append("), ")
+                    .append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append(", ").append(Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0] : "?").append("\n");
+            try {
+                android.content.pm.PackageInfo wv = WebView.getCurrentWebViewPackage();
+                b.append("WebView: ").append(wv != null ? wv.packageName + " " + wv.versionName : "unknown").append("\n");
+            } catch (Throwable ignored) { }
+            android.app.ActivityManager am = (android.app.ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+            if (am != null) { android.app.ActivityManager.MemoryInfo mi = new android.app.ActivityManager.MemoryInfo(); am.getMemoryInfo(mi); b.append("Memory: ").append(mi.totalMem / 1048576).append(" MB total, ").append(mi.availMem / 1048576).append(" MB free").append(mi.lowMemory ? " (low)" : "").append("\n"); }
+            b.append("Video engine: ").append(engine != null ? engine.status() : "none").append("\n");
+            b.append("\n--- shell and page log (warnings, errors, crashes; newest last) ---\n").append(AppLog.tail(60000));
+            return b.toString();
+        }
+
+        /** Opens the share sheet with some text (the bug report). */
+        @JavascriptInterface
+        public void share(final String text) {
+            runOnUiThread(() -> {
+                try {
+                    Intent i = new Intent(Intent.ACTION_SEND);
+                    i.setType("text/plain");
+                    i.putExtra(Intent.EXTRA_SUBJECT, "YouTube for Android bug report");
+                    i.putExtra(Intent.EXTRA_TEXT, text);
+                    startActivity(Intent.createChooser(i, "Share the bug report"));
+                } catch (Exception ignored) { }
+            });
         }
 
         @JavascriptInterface

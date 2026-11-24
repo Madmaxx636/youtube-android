@@ -39,6 +39,16 @@ window.api = {
   download: (id, k, o) => call('yt:download', id, k, o), openDownloads: none, relaunch: () => location.reload(), quit: () => B.finish && B.finish(),
   streamStats: () => Promise.resolve([]), relatedMore: (id) => call('yt:related-more', id), playerCheck: none,
   spellSuggest: () => null,
+  // What the desktop app's preload offered for the log: warnings go to the shell's log file, the report is built here and in the shell.
+  pageLog: (level, msg) => { try { B.log && B.log(level, String(msg)); } catch {} return Promise.resolve(); },
+  report: async () => {
+    let native = ''; try { native = B.report ? B.report() : ''; } catch (e) { native = '(the shell could not make its part: ' + e.message + ')'; }
+    const st = await call('settings:get').catch(() => ({}));
+    const accts = await call('auth:status').catch(() => null);
+    const recent = (await call('dev:log', 0).catch(() => [])).slice(-80).map((l) => `${new Date(l.t).toTimeString().slice(0, 8)} ${l.level.toUpperCase()} ${l.src} ${l.msg}`).join('\n');
+    return ['YouTube for Android bug report', native, '', 'Signed in: ' + (accts && accts.active ? 'yes' : 'no'), '', '--- settings ---', JSON.stringify(st), '', '--- backend, recent ---', recent].join('\n');
+  },
+  openLogs: () => Promise.resolve(false), share: (t) => { B.share ? B.share(String(t)) : B.copy && B.copy(String(t)); return Promise.resolve(true); },
   engineStatus: () => (B.ytdlpStatus ? B.ytdlpStatus() : 'not available'),
   engineUpdate: () => new Promise((res, rej) => {
     if (!B.ytdlpUpdate) return rej(new Error('The video engine is not available.'));

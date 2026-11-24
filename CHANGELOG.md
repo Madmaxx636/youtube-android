@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1 (in progress)
+
+- Bug reports: Settings, About has "Share a bug report" (the share sheet shows it before anything is sent), and Settings, General, Advanced has a shortcut to it. The report has the app version, Android version, phone model, processor, WebView version, memory, the video engine's state, whether you are signed in, your settings and the recent warnings, errors and crashes; IP addresses and tokens are removed.
+- A log file in the app's storage (`logs/app.log`, about 1 MB at most, kept across restarts) records the page's and backend's warnings and errors, video engine problems, crashes of the app, and when the page's process is killed (the app then reloads itself instead of closing).
+
 ## 0.1.0 (in progress)
 
 - First version of the Android app: the desktop interface in a WebView with the YouTube backend ported to run on the device.

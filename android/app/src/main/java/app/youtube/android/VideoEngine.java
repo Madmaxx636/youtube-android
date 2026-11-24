@@ -38,6 +38,7 @@ final class VideoEngine {
                 maybeUpdate(false);
             } catch (Throwable t) {
                 initError = String.valueOf(t.getMessage() != null ? t.getMessage() : t);
+                AppLog.write("ERROR", "engine", "could not start: " + initError);
             }
         });
     }
@@ -63,6 +64,7 @@ final class VideoEngine {
                 YoutubeDLResponse r = YoutubeDL.getInstance().execute(req);
                 done.result(r.getOut(), null);
             } catch (Throwable t) {
+                AppLog.write("WARN", "engine", "yt-dlp failed: " + t.getMessage());
                 done.result(null, String.valueOf(t.getMessage() != null ? t.getMessage() : t));
             }
         });
@@ -99,6 +101,7 @@ final class VideoEngine {
             try { version = String.valueOf(YoutubeDL.getInstance().version(app)); } catch (Throwable ignored) { }
             return s == null ? "unknown" : s.toString().toLowerCase() + " " + version;
         } catch (Throwable t) {
+            AppLog.write("WARN", "engine", "update failed: " + t.getMessage());
             return "failed: " + t.getMessage();
         }
     }
