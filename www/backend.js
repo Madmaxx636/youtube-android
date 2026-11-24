@@ -1,0 +1,715 @@
+// Backend for the Android app. It runs inside the page (the Android shell has no Node), talks to YouTube with youtubei.js,
+// and sends every network request through the native bridge so the browser's cross-origin rules do not get in the way.
+// Most of the code below is the desktop app's main process, kept as close to it as possible.
+import { Innertube, Constants } from './lib/youtubei.js';
+
+const HIDDEN = false;
+const crypto = { randomBytes: (n) => { const b = crypto_.getRandomValues(new Uint8Array(n)); return { toString: (enc) => { let s = ''; for (const x of b) s += x.toString(16).padStart(2, '0'); if (enc === 'hex') return s; const bin = String.fromCharCode(...b); return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); } }; } };
+const crypto_ = globalThis.crypto;
+
+// ---------- storage (the shell keeps it in the app's private storage) ----------
+const ls = {
+  get(k, d) { try { const v = localStorage.getItem('yt.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('yt.' + k, JSON.stringify(v)); } catch {} },
+};
+const acc = { read() { return ls.get('accounts', { active: null, accounts: [] }); }, write(o) { ls.set('accounts', o); } };
+const seal = (o) => ({ enc: false, data: JSON.stringify(o) });
+const unseal = (r) => JSON.parse(r.data);
+const keyringOk = () => false;
+const store = { read() { return ls.get('settings', {}); }, write(o) { ls.set('settings', o); } };
+const logRing = []; let devVerbose = false;
+const dlog = (level, ...a) => { logRing.push({ t: Date.now(), level, src: 'app', msg: a.map((x) => (typeof x === 'string' ? x : x?.message || JSON.stringify(x))).join(' ').slice(0, 400) }); if (logRing.length > 1000) logRing.shift(); };
+const listeners = { auth: [] };
+export const on = (ev, cb) => (listeners[ev] ||= []).push(cb);
+const pushAuth = (m) => (listeners.auth || []).forEach((cb) => cb(m));
+const win = null;
+
+// ---------- network: every request goes through the native bridge ----------
+export const nativeFetch = (input, init = {}) => new Promise((resolve, reject) => {
+  const req = input instanceof Request ? input : null;
+  const url = req ? req.url : String(input), method = (init.method || req?.method || 'GET').toUpperCase();
+  const h = new Headers(init.headers || req?.headers || {}); const headers = {}; h.forEach((v, k) => (headers[k] = v));
+  const send = (bodyB64) => {
+    const id = Math.random().toString(36).slice(2);
+    window.__nf = window.__nf || {}; window.__nf[id] = { resolve, reject };
+    window.AndroidBridge.fetch(JSON.stringify({ id, url, method, headers, body: bodyB64 || '' }));
+  };
+  const body = init.body ?? null;
+  if (body == null) return send('');
+  const enc = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); };
+  if (typeof body === 'string') return send(enc(new TextEncoder().encode(body)));
+  if (body instanceof Uint8Array) return send(enc(body));
+  if (body instanceof ArrayBuffer) return send(enc(new Uint8Array(body)));
+  new Response(body).arrayBuffer().then((ab) => send(enc(new Uint8Array(ab))), reject);
+});
+// The native side calls this when a request finishes.
+window.__nfDone = (id, status, headersJson, b64, error) => {
+  const p = window.__nf?.[id]; if (!p) return; delete window.__nf[id];
+  if (error) return p.reject(new TypeError(error));
+  const bin = atob(b64 || ''), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  const hd = new Headers(); try { for (const [k, v] of Object.entries(JSON.parse(headersJson || '{}'))) hd.append(k, v); } catch {}
+  p.resolve(new Response([204, 205, 304].includes(status) ? null : u8, { status, headers: hd }));
+};
+const fetch = nativeFetch;
+
+// ---------- accounts ----------
+let yt = null, ytPromise = null, ytAuth = null, authPromise = null, pendingLogin = null;
+function resetSession() { yt = null; ytPromise = null; ytAuth = null; authPromise = null; }
+const mkTube = (opts = {}) => Innertube.create({ generate_session_locally: true, fetch: nativeFetch, ...opts });
+
+// Public data (search, playback, comments, channels, public playlists) always uses an anonymous session.
+async function innertube() {
+  if (yt) return yt;
+  if (!ytPromise) ytPromise = mkTube().catch((e) => { ytPromise = null; throw e; });
+  yt = await ytPromise;
+  return yt;
+}
+// The TV player wants its own timestamp format: the web player's five digits with 001 added.
+const tvSts = (i) => { const v = String(i.session.player?.signature_timestamp || ''); return +(v.length === 5 ? v + '001' : v) || 0; };
+async function buildAuthSession() {
+  const st = acc.read(), a = st.accounts.find((x) => x.id === st.active);
+  if (!a) throw new Error('Sign in first.');
+  const opts = {};
+  if (a.onBehalfOf) opts.on_behalf_of_user = a.onBehalfOf;
+  const i = await mkTube(opts);
+  i.session.on('update-credentials', ({ credentials }) => {
+    const s2 = acc.read(), x = s2.accounts.find((y) => y.id === a.id);
+    if (x) { x.creds = seal(credentials); acc.write(s2); }
+  });
+  await i.session.signIn(unseal(a.creds));
+  try { i.session.context.client.visitorData = ''; } catch {}
+  const exec = i.actions.execute.bind(i.actions);
+  i.actions.execute = (endpoint, args = {}) => exec(endpoint, { ...args, client: 'TV' });
+  return i;
+}
+async function authed() {
+  if (!acc.read().active) throw new Error('Sign in first.');
+  if (ytAuth) return ytAuth;
+  if (!authPromise) authPromise = buildAuthSession().catch((e) => { authPromise = null; throw e; });
+  ytAuth = await authPromise;
+  return ytAuth;
+}
+async function whoami(i) {
+  try {
+    const info = await i.account.getInfo();
+    const it = info.contents?.contents?.[0] || info.contents;
+    return { name: txt(it?.account_name) || 'Google account', avatar: thumb(it?.account_photo) };
+  } catch { return { name: 'Google account', avatar: '' }; }
+}
+const publicAccounts = () => { const st = acc.read(); return { active: st.active, encrypted: keyringOk(), accounts: st.accounts.map((a) => ({ id: a.id, name: a.name, avatar: a.avatar, channel: a.channelName || '' })) }; };
+
+const rt = (x) => x?.simpleText ?? (x?.runs || []).map((r) => r.text).join('');
+function tilesOf(data) {
+  const out = [];
+  const walk = (o) => { if (!o || typeof o !== 'object') return; if (o.tileRenderer) { out.push(o.tileRenderer); return; } for (const v of Object.values(o)) walk(v); };
+  walk(data);
+  return out;
+}
+// Browse a TV page and follow its continuation token for a few more pages.
+async function tvPages(i, browseId, maxPages = 3, from = null) {
+  const all = [], seen = new Set();
+  all.next = ''; // where the next page starts, when there is one (so a feed can be read further later)
+  let res = await i.actions.execute('/browse', from ? { continuation: from } : { browseId });
+  for (let n = 0; ; n++) {
+    // YouTube sometimes returns the same page again for a continuation; only keep tiles we have not seen.
+    const fresh = tilesOf(res.data).filter((t) => { const k = t.contentId || rt(t.metadata?.tileMetadataRenderer?.title); if (!k || seen.has(k)) return false; seen.add(k); return true; });
+    all.push(...fresh);
+    if (n > 0 && !fresh.length) { all.next = ''; break; }
+    const tok = /"nextContinuationData":\{"continuation":"([^"]+)"/.exec(JSON.stringify(res.data))?.[1];
+    all.next = tok || '';
+    if (n + 1 >= maxPages || !tok) break;
+    res = await i.actions.execute('/browse', { continuation: tok });
+  }
+  return all;
+}
+const histInfos = new Map();
+let perfNow = { data: false, power: false }; // set by the player with each stream request (data saver, power saving)
+const checkId = (id) => { if (!/^[\w-]{11}$/.test(String(id || ''))) throw new Error('Bad video id.'); return id; };
+const checkLang = (l) => { if (!/^[\w-]{2,24}$/.test(String(l || ''))) throw new Error('Bad language.'); return l; };
+const tileLines = (t) => (t.metadata?.tileMetadataRenderer?.lines || []).map((l) => (l.lineRenderer?.items || []).map((x) => rt(x.lineItemRenderer?.text)).filter((s) => s && s !== '•'));
+const tileThumb = (t) => fixUrl((t.header?.tileHeaderRenderer?.thumbnail?.thumbnails || []).slice(-1)[0]?.url);
+function tileVideo(t) {
+  const type = t.contentType;
+  if (type !== 'TILE_CONTENT_TYPE_VIDEO' && type !== 'TILE_CONTENT_TYPE_SHORTS') return null;
+  const id = t.onSelectCommand?.watchEndpoint?.videoId || t.onSelectCommand?.reelWatchEndpoint?.videoId || t.contentId;
+  if (!/^[\w-]{11}$/.test(id || '')) return null;
+  const lines = tileLines(t), flat = lines.flat();
+  const published = flat.find((x) => /\bago\b|^(streamed|premiered)/i.test(x)) || '';
+  const views = flat.find((x) => /\b(views?|watching)\b/i.test(x)) || '';
+  const first = lines[0]?.[0] || '';
+  const duration = (t.header?.tileHeaderRenderer?.thumbnailOverlays || []).map((o) => rt(o.thumbnailOverlayTimeStatusRenderer?.text)).find(Boolean) || '';
+  return {
+    id, title: rt(t.metadata?.tileMetadataRenderer?.title), channel: first && first !== views && first !== published ? first : '',
+    channelId: /"browseId":"(UC[\w-]{22})"/.exec(JSON.stringify(t))?.[1] || '', channelThumb: '',
+    views, published, duration, thumb: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`, isShort: type === 'TILE_CONTENT_TYPE_SHORTS',
+    watchedPct: Number((t.header?.tileHeaderRenderer?.thumbnailOverlays || []).map((o) => o.thumbnailOverlayResumePlaybackRenderer?.percentDurationWatched).find((x) => x != null)) || 0,
+  };
+}
+const tileVideos = (tiles) => { const seen = new Set(); return tiles.map(tileVideo).filter((v) => v && !seen.has(v.id) && seen.add(v.id)); };
+function tilePlaylist(t) {
+  if (t.contentType !== 'TILE_CONTENT_TYPE_PLAYLIST' || !t.contentId) return null;
+  return { id: t.contentId, title: rt(t.metadata?.tileMetadataRenderer?.title), count: '', meta: tileLines(t).flat().join(' • '), thumb: tileThumb(t) };
+}
+function tileChannel(t) {
+  if (t.contentType !== 'TILE_CONTENT_TYPE_CHANNEL' || !/^UC[\w-]{22}$/.test(t.contentId || '')) return null;
+  const l = tileLines(t).flat();
+  return { id: t.contentId, name: rt(t.metadata?.tileMetadataRenderer?.title), handle: l[0] || '', avatar: tileThumb(t) };
+}
+const PRIVATE_LISTS = { WL: 'Watch later', LL: 'Liked videos' };
+async function privatePlaylist(id) {
+  const i = await authed();
+  const vids = tileVideos(await tvPages(i, 'VL' + id, 12));
+  return { id, title: PRIVATE_LISTS[id] || 'Playlist', author: 'You', total: String(vids.length), videos: vids };
+}
+const txt = (t) => {
+  if (t == null) return '';
+  if (typeof t === 'string') return t;
+  if (typeof t.text === 'string') return t.text;
+  const s = t.toString?.();
+  return s && s !== '[object Object]' ? s : '';
+};
+const fixUrl = (u) => (typeof u === 'string' && u.startsWith('//') ? 'https:' + u : u || '');
+const thumb = (a) => (a && a.length ? fixUrl(a[a.length - 1].url) : '');
+
+function mapVideo(v) {
+  const id = v.id || v.video_id || v.content_id || v.on_tap_endpoint?.payload?.videoId;
+  if (!id) return null;
+  return {
+    id,
+    title: txt(v.title) || txt(v.metadata?.title) || txt(v.overlay_metadata?.primary_text),
+    channel: txt(v.author?.name) || txt(v.short_byline_text) || '',
+    channelId: v.author?.id || '',
+    channelThumb: thumb(v.author?.thumbnails),
+    views: txt(v.short_view_count) || txt(v.view_count) || txt(v.overlay_metadata?.secondary_text) || '',
+    published: txt(v.published) || '',
+    duration: txt(v.duration) || v.length_text?.text || '',
+    thumb: thumb(v.thumbnails) || (Array.isArray(v.thumbnail) ? thumb(v.thumbnail) : '') || `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
+    isShort: v.type === 'ShortsLockupView' || v.type === 'ReelItem',
+    snippet: txt(v.description_snippet) || (v.snippets || []).map((s) => txt(s.text)).join(' '),
+    badges: [v.is_live || v.is_upcoming ? (v.is_live ? 'LIVE' : 'UPCOMING') : '', ...(v.badges || []).map((b) => b.label || txt(b.text) || '')].filter(Boolean).slice(0, 4),
+    verified: !!v.author?.is_verified,
+    watchedPct: Number((v.thumbnail_overlays || []).find((o) => o.type === 'ThumbnailOverlayResumePlayback')?.percent_duration_watched) || 0,
+  };
+}
+
+function collectVideos(nodes, out = []) {
+  for (const n of nodes || []) {
+    if (['Video', 'CompactVideo', 'GridVideo', 'PlaylistVideo', 'ReelItem', 'ShortsLockupView'].includes(n.type)) {
+      const m = mapVideo(n);
+      if (m) out.push(m);
+    } else if (n.type === 'LockupView' && n.content_type === 'VIDEO') {
+      const id = n.content_id;
+      const meta = n.metadata;
+      const rows = meta?.metadata?.metadata_rows || [];
+      const parts = rows.flatMap((r) => (r.metadata_parts || []).map((p) => txt(p.text))).filter(Boolean);
+      // Layout differs between search results ([channel, views, date]) and channel tabs ([views, date]),
+      // so classify each part by what it looks like instead of by position.
+      const isDate = (p) => /\bago\b|^(streamed|premiered|scheduled)/i.test(p);
+      const isViews = (p) => /\b(views?|watching|waiting)\b/i.test(p);
+      const published = parts.find(isDate) || '';
+      const views = parts.find(isViews) || '';
+      const channel = parts.find((p) => p !== published && p !== views) || '';
+      let duration = '';
+      try {
+        for (const o of n.content_image?.overlays || []) for (const b of o.badges || []) if (/^\d+:\d{2}/.test(txt(b.text))) duration = txt(b.text);
+      } catch {}
+      let channelId = '';
+      try { channelId = /UC[\w-]{22}/.exec(JSON.stringify(meta?.metadata || {}))?.[0] || ''; } catch {}
+      out.push({
+        id, title: txt(meta?.title), channel, channelId, channelThumb: fixUrl(meta?.image?.avatar?.image?.[0]?.url),
+        views, published, duration, thumb: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`, isShort: false,
+      });
+    } else {
+      const inner = n.contents || n.items || n.content?.contents || n.videos;
+      if (Array.isArray(inner)) collectVideos(inner, out);
+    }
+  }
+  return out;
+}
+
+
+function mapPlaylist(p) {
+  const id = p.id || p.content_id;
+  if (!id) return null;
+  if (p.type === 'LockupView') {
+    let count = '';
+    try { for (const o of p.content_image?.overlays || []) for (const b of o.badges || []) if (/\d/.test(txt(b.text))) count = txt(b.text); } catch {}
+    return { id, title: txt(p.metadata?.title), count, thumb: thumb(p.content_image?.primary_thumbnail?.image) };
+  }
+  return { id, title: txt(p.title), count: txt(p.video_count) || txt(p.video_count_short) || '', thumb: thumb(p.thumbnails) || thumb(p.thumbnail) };
+}
+function collectPlaylists(nodes, out = []) {
+  for (const n of nodes || []) {
+    if (['Playlist', 'GridPlaylist'].includes(n.type) || (n.type === 'LockupView' && (n.content_type === 'PLAYLIST' || n.content_type === 'STATION'))) { const m = mapPlaylist(n); if (m) out.push(m); }
+    else { const inner = n.contents || n.items || n.content?.contents; if (Array.isArray(inner)) collectPlaylists(inner, out); }
+  }
+  return out;
+}
+// ---------- channel helpers ----------
+const chanCache = new Map(), chanConts = new Map();
+async function getChannel(id) {
+  if (!/^UC[\w-]{22}$/.test(id || '')) throw new Error('Not a channel id.');
+  const hit = chanCache.get(id);
+  if (hit && Date.now() - hit.at < 5 * 60 * 1000) return hit.ch;
+  const ch = await (await innertube()).getChannel(id);
+  chanCache.set(id, { ch, at: Date.now() });
+  while (chanCache.size > 20) chanCache.delete(chanCache.keys().next().value);
+  return ch;
+}
+function mapChannelNode(n) {
+  const id = n.id || n.content_id;
+  if (!/^UC[\w-]{22}$/.test(id || '')) return null;
+  const parts = (n.metadata?.metadata?.metadata_rows || []).flatMap((r) => (r.metadata_parts || []).map((p) => txt(p.text))).filter(Boolean);
+  return {
+    id, name: txt(n.author?.name) || txt(n.title) || txt(n.metadata?.title),
+    avatar: thumb(n.author?.thumbnails) || thumb(n.thumbnails) || fixUrl(n.content_image?.image?.[0]?.url),
+    subs: txt(n.subscribers) || parts.find((p) => /subscribers?/i.test(p)) || '', handle: parts.find((p) => p.startsWith('@')) || '',
+  };
+}
+
+// ---------- comment helpers ----------
+const commentThreads = new Map(), commentViews = new Map(), commentFeeds = new Map(), replyMore = new Map();
+const capMap = (map, n) => { while (map.size > n) map.delete(map.keys().next().value); };
+function mapComment(cm, level = 0) {
+  if (!cm || !cm.comment_id) return null;
+  commentViews.set(cm.comment_id, cm); capMap(commentViews, 900);
+  const likes = String(cm.like_count ?? '');
+  return {
+    id: cm.comment_id, author: txt(cm.author?.name), authorId: cm.author?.id || '',
+    avatar: fixUrl(cm.author?.thumbnails?.[0]?.url || cm.author?.avatar_thumbnail_url || ''),
+    text: txt(cm.content), likes: likes && likes !== '0' ? likes : '', liked: !!cm.is_liked,
+    published: typeof cm.published_time === 'string' ? cm.published_time : txt(cm.published_time),
+    isOwner: !!cm.author_is_channel_owner, pinned: !!cm.is_pinned, hearted: !!cm.is_hearted, member: !!cm.is_member, level,
+  };
+}
+
+// The stats pings are not innertube calls, so the library does not attach the sign-in to them; do it here.
+async function statsPing(i, url, client, params) {
+  const u = new URL(url.replace('https://s.', 'https://www.'));
+  u.searchParams.set('ns', 'yt'); u.searchParams.set('ver', '2');
+  for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
+  const oauth = i.session.oauth;
+  if (oauth.shouldRefreshToken()) await oauth.refreshAccessToken();
+  return nativeFetch(u.toString(), { headers: { Authorization: `Bearer ${oauth.oauth2_tokens.access_token}`, 'User-Agent': 'Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version' } });
+}
+
+const relInfos = new Map(); // the loaded video pages, kept so more suggested videos can be fetched from them
+const infoCache = new Map(), captionUrls = new Map(), resolveCache = new Map();
+let prefetching = 0;
+function videoInfo(id) {
+  const hit = infoCache.get(id);
+  if (hit && Date.now() - hit.at < 10 * 60 * 1000) return hit.p;
+  const p = (async () => {
+    const i = await innertube();
+    const info = await i.getInfo(id);
+    const b = info.basic_info;
+    const related = collectVideos(info.watch_next_feed || []);
+    relInfos.set(id, info); if (relInfos.size > 8) relInfos.delete(relInfos.keys().next().value);
+    const r = {
+      id, title: b.title, channel: b.author, channelId: b.channel_id,
+      views: b.view_count, likes: b.like_count, description: b.short_description,
+      duration: b.duration, keywords: b.keywords || [], isLive: b.is_live,
+      published: txt(info.primary_info?.published) || '',
+      relative: txt(info.primary_info?.relative_date) || '',
+      channelThumb: thumb(info.secondary_info?.owner?.author?.thumbnails) || '',
+      subs: txt(info.secondary_info?.owner?.subscriber_count) || '',
+      related,
+      loudnessDb: (() => { const v = info.page?.[0]?.player_config?.audio_config?.loudness_db; return typeof v === 'number' ? v : null; })(),
+      storyboard: (() => {
+        try {
+          const bs = (info.storyboards?.boards || []).filter((b) => b.template_url && b.thumbnail_width >= 80 && b.thumbnail_count > 0);
+          const b = bs.find((x) => x.thumbnail_width === 160) || bs[bs.length - 1]; if (!b) return null;
+          return { url: b.template_url, w: b.thumbnail_width, h: b.thumbnail_height, cols: b.columns, rows: b.rows, count: b.thumbnail_count, interval: b.interval };
+        } catch { return null; }
+      })(),
+      chapters: (() => {
+        try {
+          const mm = info.player_overlays?.decorated_player_bar?.player_bar?.markers_map;
+          const ch = mm?.find((m) => m.marker_key === 'DESCRIPTION_CHAPTERS')?.value?.chapters || [];
+          return ch.map((c) => ({ t: (c.time_range_start_millis || 0) / 1000, title: c.title?.text || String(c.title || ''), thumb: fixUrl((c.thumbnail || [])[0]?.url || '') })).filter((c) => c.title);
+        } catch { return []; }
+      })(),
+    };
+    // Captions come with the details, so no second yt-dlp run is needed just to list them.
+    const tracks = (info.captions?.caption_tracks || []).filter((t) => t.base_url && t.language_code);
+    captionUrls.set(id, tracks.map((t) => ({ lang: t.language_code, auto: t.kind === 'asr', url: t.base_url })));
+    capMap(captionUrls, 60);
+    r.captionTracks = tracks.map((t) => ({ lang: t.language_code, name: String(t.name?.text || t.language_code).replace(/\s*\(auto-generated\)/i, ' (auto)'), auto: t.kind === 'asr' }));
+    return r;
+  })();
+  infoCache.set(id, { p, at: Date.now() }); capMap(infoCache, 40);
+  p.catch(() => infoCache.delete(id));
+  return p;
+}
+
+// ---------- streams: youtubei.js asks YouTube as the Android app does and unscrambles the addresses; the page plays them directly ----------
+const cfg = () => store.read();
+const resolveCache2 = new Map();
+const heightOf = (q) => (q === 'auto' || !q ? 1080 : /^\d+$/.test(String(q)) ? +q : 1080);
+async function pickStreams(id, quality) {
+  const yti = await innertube();
+  let info = null, fallback = null, lastErr = null;
+  const usable = (f) => f.url || f.signature_cipher || f.cipher;   // some entries come without an address (they cannot be played)
+  // The iOS client hands out addresses for every size; the Android one now leaves the separate video and sound out, so it is only a fallback.
+  for (const client of ['IOS', 'ANDROID', 'ANDROID_VR', 'TV_EMBEDDED']) {
+    try {
+      const i = await yti.getBasicInfo(id, { client });
+      const sd0 = i.streaming_data, ad = (sd0?.adaptive_formats || []).filter(usable);
+      if (ad.some((f) => f.has_video) && ad.some((f) => f.has_audio)) { info = i; break; }
+      if (!fallback && (sd0?.formats || []).some(usable)) fallback = i;
+      lastErr = new Error(i.playability_status?.reason || i.playability_status?.status || 'No streams');
+    } catch (e) { lastErr = e; }
+  }
+  info = info || fallback;
+  if (!info) throw new Error(lastErr?.message || 'No playable stream found.');
+  const sd = info.streaming_data, player = yti.session.player;
+  const url = async (f) => (f.url || (await f.decipher(player)));
+  const want = cfg().audioLang;
+  const audios = (sd.adaptive_formats || []).filter((f) => f.has_audio && !f.has_video && usable(f) && !f.is_drc);
+  let aud = audios;
+  const lang = (f) => f.language || f.audio_track?.id?.split('.')?.[0] || '';
+  if (want && want !== 'original' && audios.some((f) => lang(f).startsWith(want))) aud = audios.filter((f) => lang(f).startsWith(want));
+  else { const orig = audios.filter((f) => f.audio_track?.audio_is_default); if (orig.length) aud = orig; }
+  const mp4a = aud.filter((f) => /mp4a/.test(f.mime_type)), pool = mp4a.length ? mp4a : aud;   // AAC plays everywhere
+  const bestAudio = pool.sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0))[0];
+  if (quality === 'audio') { if (!bestAudio) throw new Error('No audio stream.'); return { video: null, audio: await url(bestAudio), dur: info.basic_info.duration }; }
+  const h = heightOf(quality);
+  const vids = (sd.adaptive_formats || []).filter((f) => f.has_video && !f.has_audio && f.height && f.height <= h && usable(f));
+  const avc = vids.filter((f) => /avc1/.test(f.mime_type)), vp9 = vids.filter((f) => /vp09|vp9/.test(f.mime_type));
+  // H.264 decodes in hardware on nearly every phone; VP9 only for sizes H.264 does not offer
+  const bestH = Math.max(0, ...vids.map((f) => f.height)), pickFrom = avc.some((f) => f.height === bestH) ? avc : vp9.length ? vp9 : vids;
+  const video = pickFrom.sort((a, b) => b.height - a.height || (b.bitrate || 0) - (a.bitrate || 0))[0];
+  if (video && bestAudio) return { video: await url(video), audio: await url(bestAudio), height: video.height, dur: info.basic_info.duration };
+  // fall back to a combined stream (360p)
+  const comb = (sd.formats || []).filter(usable).sort((a, b) => (b.height || 0) - (a.height || 0))[0];
+  if (!comb) throw new Error('No playable stream found.');
+  return { video: await url(comb), audio: null, height: comb.height, dur: info.basic_info.duration };
+}
+
+export const handlers = {
+  async 'yt:home'(seeds) {
+    // Signed in: your real recommendations from the TV home page.
+    if (acc.read().active) {
+      try { const mine = tileVideos(await tvPages(await authed(), 'FEwhat_to_watch', 2)); if (mine.length >= 8) return mine; } catch {}
+    }
+    const i = await innertube();
+    const feed = await i.getHomeFeed();
+    let vids = collectVideos(feed.contents?.contents || feed.contents || []);
+    if (vids.length < 8) {
+      // Anonymous sessions get an empty home feed, so build one from topic searches.
+      const topics = (seeds && seeds.length ? seeds : ['trending today', 'new music', 'gaming', 'technology', 'documentary', 'science']).slice(0, 6);
+      const res = await Promise.allSettled(topics.map((t) => i.search(t)));
+      const lists = res.map((r) => (r.status === 'fulfilled' ? collectVideos(r.value.results || []).slice(0, 8) : []));
+      const mixed = [];
+      for (let n = 0; n < 8; n++) for (const l of lists) if (l[n]) mixed.push(l[n]);
+      vids = vids.concat(mixed);
+    }
+    return vids;
+  },
+  async 'yt:search'(q, filters = {}) {
+    const i = await innertube();
+    const res = await i.search(q, filters);
+    return { videos: collectVideos(res.results || []), playlists: collectPlaylists(res.results || []), channels: (res.results || []).filter((r) => r.type === 'Channel').map((c) => ({ id: c.id, name: txt(c.author?.name), thumb: thumb(c.author?.thumbnails), subs: txt(c.subscriber_count) })) };
+  },
+  async 'yt:suggest'(q) {
+    const i = await innertube();
+    return i.getSearchSuggestions(q);
+  },
+  async 'yt:video'(id) { checkId(id); return videoInfo(id); },
+  // Starts resolving a video's stream and details ahead of time (hovering a video, the next one in line), so opening it is quick.
+  // Starts looking a video up ahead of time (hovering, the next one in line).
+  'yt:prefetch'(id) { checkId(id); videoInfo(id).catch(() => {}); return true; },
+  // ----- comments: pages, replies, and (signed in) reply / like -----
+  async 'yt:comments'(id, sort, cont) {
+    if (!cont) checkId(id);
+    let feed, first = false;
+    if (cont) {
+      const prev = commentFeeds.get(cont); if (!prev) throw new Error('That list expired. Reload the comments.');
+      commentFeeds.delete(cont); feed = await prev.getContinuation();
+    } else {
+      feed = await (await innertube()).getComments(id, sort === 'NEWEST_FIRST' ? 'NEWEST_FIRST' : 'TOP_COMMENTS'); first = true;
+    }
+    let more = null;
+    if (feed.has_continuation) { more = crypto.randomBytes(6).toString('hex'); commentFeeds.set(more, feed); capMap(commentFeeds, 30); }
+    const comments = (feed.contents || []).map((th) => {
+      const c = mapComment(th.comment); if (!c) return null;
+      c.hasReplies = !!th.has_replies; c.replies = String(th.comment?.reply_count || '');
+      commentThreads.set(c.id, th); capMap(commentThreads, 400);
+      return c;
+    }).filter(Boolean);
+    return { comments, more: !!more && more, total: first ? txt(feed.header?.comments_count) : undefined };
+  },
+  async 'yt:replies'(commentId, more) {
+    // This comment format returns reply items directly (the library's own helper expects threads), so fetch them here.
+    const th = commentThreads.get(commentId); if (!th) throw new Error('Reload the comments to see replies.');
+    let endpoint;
+    if (more) { endpoint = replyMore.get(commentId); if (!endpoint) throw new Error('There are no more replies.'); }
+    else { endpoint = th.comment_replies_data?.contents?.[0]?.endpoint; if (!endpoint) throw new Error('This comment has no replies.'); }
+    const resp = await endpoint.call((await innertube()).actions, { parse: true });
+    const found = []; let next = null;
+    for (const act of resp.on_response_received_endpoints || []) {
+      for (const n of act.contents || []) {
+        if (n.type === 'CommentView') found.push(n);
+        else if (n.type === 'CommentThread' && n.comment) found.push(n.comment);
+        else if (n.type === 'ContinuationItem') next = n.button?.endpoint || n.endpoint;
+      }
+    }
+    if (next) replyMore.set(commentId, next); else replyMore.delete(commentId);
+    return { replies: found.map((c) => mapComment(c, 1)).filter(Boolean), more: !!next };
+  },
+  async 'me:commentReply'(commentId, text) {
+    const cm = commentViews.get(commentId); if (!cm) throw new Error('Reload the comments and try again.');
+    if (!String(text).trim()) throw new Error('Reply is empty.');
+    cm.setActions((await authed()).actions); await cm.reply(String(text)); return true;
+  },
+  async 'me:commentLike'(commentId, on) {
+    const cm = commentViews.get(commentId); if (!cm) throw new Error('Reload the comments and try again.');
+    cm.setActions((await authed()).actions); if (on) await cm.like(); else await cm.unlike(); return true;
+  },
+  async 'yt:channelInfo'(id) {
+    const ch = await getChannel(id);
+    const hc = ch.header?.content;
+    const rows = (hc?.metadata?.metadata_rows || []).map((r) => (r.metadata_parts || []).map((p) => txt(p.text))).flat();
+    const imgUrl = (x) => fixUrl((Array.isArray(x) ? x : x?.image || x?.thumbnails || []).map((t) => t.url).slice(-1)[0]);
+    const desc = typeof hc?.description?.description === 'string' ? hc.description.description : txt(hc?.description?.description);
+    return {
+      id, name: txt(hc?.title?.text) || txt(hc?.title) || txt(ch.metadata?.title),
+      handle: rows.find((x) => x.startsWith('@')) || '', subs: rows.find((x) => /subscribers?/i.test(x)) || '', videosCount: rows.find((x) => /\bvideos?\b/i.test(x)) || '',
+      avatar: (imgUrl(hc?.image?.avatar) || thumb(ch.metadata?.avatar)).replace(/=s\d+-/, '=s176-'),
+      banner: imgUrl(hc?.banner?.image || hc?.banner).replace(/=w\d+-/, '=w1707-'),
+      description: desc || ch.metadata?.description || '',
+      tabs: [...(ch.tabs || []).filter((t) => ['Home', 'Videos', 'Shorts', 'Live', 'Playlists'].includes(t)), 'About'],
+    };
+  },
+  async 'yt:channelTab'(id, tab, sort, cont) {
+    const pack = (feed, shape) => {
+      let more = null;
+      if (feed.has_continuation) { more = crypto.randomBytes(6).toString('hex'); chanConts.set(more, feed); while (chanConts.size > 30) chanConts.delete(chanConts.keys().next().value); }
+      return { ...shape(feed), more, sorts: Array.isArray(feed.filters) && feed.filters.length ? feed.filters : null };
+    };
+    const vids = (feed) => ({ videos: collectVideos(feed.videos || []) });
+    const lists = (feed) => ({ playlists: collectPlaylists(feed.playlists || feed.videos || []) });
+    if (cont) {
+      const feed = chanConts.get(cont); if (!feed) throw new Error('That list expired. Reload the tab.');
+      chanConts.delete(cont);
+      return pack(await feed.getContinuation(), tab === 'Playlists' ? lists : vids);
+    }
+    const ch = await getChannel(id);
+    const sorted = async (feed) => (sort && sort !== 'Latest' && Array.isArray(feed.filters) && feed.filters.includes(sort) ? feed.applyFilter(sort) : feed);
+    if (tab === 'Videos') return pack(await sorted(await ch.getVideos()), vids);
+    if (tab === 'Shorts') return pack(await sorted(await ch.getShorts()), vids);
+    if (tab === 'Live') return pack(await sorted(await ch.getLiveStreams()), vids);
+    if (tab === 'Playlists') return pack(await ch.getPlaylists(), lists);
+    if (tab === 'About') {
+      const m = (await ch.getAbout()).metadata || {};
+      const links = (m.links || []).map((l) => {
+        // Each link keeps its real address behind a YouTube redirect (the "q" parameter).
+        let url = l.link?.endpoint?.payload?.url || l.link?.runs?.[0]?.endpoint?.payload?.url || l.endpoint?.metadata?.url || '';
+        try { const u = new URL(url); if (u.pathname === '/redirect') url = u.searchParams.get('q') || url; } catch {}
+        return { title: txt(l.title), text: txt(l.link), url, icon: fixUrl(l.favicon?.[0]?.url) };
+      }).filter((l) => /^https?:\/\//.test(l.url));
+      return { about: { description: txt(m.description), subs: txt(m.subscriber_count), videos: txt(m.video_count), views: txt(m.view_count), joined: txt(m.joined_date), country: txt(m.country), links } };
+    }
+    // Home: the channel's own shelves (radios, mixes, featured channels, ...)
+    const h = await ch.getHome(), shelves = [];
+    for (const sh of h.shelves || []) {
+      const items = sh.content?.items || sh.content?.contents || [];
+      const s = { title: txt(sh.title), videos: collectVideos(items), playlists: collectPlaylists(items), channels: items.map(mapChannelNode).filter(Boolean) };
+      if (s.videos.length || s.playlists.length || s.channels.length) shelves.push(s);
+    }
+    if (!shelves.length) { const v = collectVideos(h.videos || []); if (v.length) shelves.push({ title: 'Videos', videos: v, playlists: [], channels: [] }); }
+    return { shelves };
+  },
+  async 'yt:channel'(id) {
+    const i = await innertube();
+    const ch = await i.getChannel(id);
+    let vids = [];
+    try { const v = await ch.getVideos(); vids = collectVideos(v.videos || v.contents?.contents || []); } catch {}
+    return { id, name: txt(ch.metadata?.title), avatar: thumb(ch.metadata?.avatar), description: ch.metadata?.description || '', videos: vids };
+  },
+  async 'yt:stream'(id, quality) {
+    checkId(id);
+    const q = quality || cfg().quality || 'auto', key = id + '|' + q, hit = resolveCache2.get(key);
+    if (hit && Date.now() - hit.at < 20 * 60 * 1000) return hit.v;
+    const v = await pickStreams(id, q);
+    resolveCache2.set(key, { v, at: Date.now() }); capMap(resolveCache2, 20);
+    return v;
+  },
+  'yt:download'() { throw new Error('Downloads are not available in this version yet.'); },
+  'yt:download-playlist'() { throw new Error('Downloads are not available in this version yet.'); },
+  'dl:cancel'() { return true; },
+
+  'auth:status'() {
+    // Right after sign-in the account name can be missing; fill it in the background and tell the UI when it arrives.
+    const st = acc.read(), a = st.accounts.find((x) => x.id === st.active);
+    if (a && a.name === 'Google account') {
+      authed().then(whoami).then((w) => {
+        if (w.name === 'Google account') return;
+        const s2 = acc.read(), x = s2.accounts.find((y) => y.id === a.id);
+        if (x) { x.name = w.name; if (w.avatar) x.avatar = w.avatar; acc.write(s2); pushAuth({ state: 'update', ...publicAccounts() }); }
+      }).catch(() => {});
+    }
+    return publicAccounts();
+  },
+  async 'auth:begin'() {
+    const i = await mkTube();
+    const mine = (pendingLogin = Symbol('login'));
+    i.session.on('auth-pending', (d) => mine === pendingLogin && pushAuth({ state: 'pending', code: d.user_code, url: d.verification_url }));
+    i.session.on('auth-error', (e) => mine === pendingLogin && pushAuth({ state: 'error', error: String(e?.message || e) }));
+    i.session.on('auth', async ({ credentials }) => {
+      if (mine !== pendingLogin) return;
+      pendingLogin = null;
+      const who = await whoami(i);
+      const st = acc.read();
+      const id = 'a' + Date.now().toString(36);
+      st.accounts.push({ id, name: who.name, avatar: who.avatar, creds: seal(credentials) });
+      st.active = id; acc.write(st);
+      resetSession();
+      pushAuth({ state: 'done', ...publicAccounts() });
+    });
+    i.session.signIn().catch((e) => mine === pendingLogin && pushAuth({ state: 'error', error: String(e?.message || e) }));
+    return true;
+  },
+  'auth:cancel'() { pendingLogin = null; return true; },
+  'auth:switch'(id) { const st = acc.read(); if (st.accounts.some((a) => a.id === id)) { st.active = id; acc.write(st); resetSession(); } return publicAccounts(); },
+  async 'auth:remove'(id) {
+    const st = acc.read();
+    try { if (st.active === id) { const i = await innertube(); if (i.session.logged_in) await i.session.signOut(); } } catch {}
+    st.accounts = st.accounts.filter((a) => a.id !== id);
+    if (st.active === id) st.active = st.accounts[0]?.id || null;
+    acc.write(st); resetSession();
+    return publicAccounts();
+  },
+  // Brand accounts / channels under the signed-in Google account.
+  async 'auth:channels'() {
+    const i = await authed();
+    const x = await i.actions.execute('/account/accounts_list', { requestType: 'ACCOUNTS_LIST_REQUEST_TYPE_CHANNEL_SWITCHER', callCircumstance: 'SWITCHING_USERS_FULL' });
+    const items = [];
+    const walk = (o) => { if (!o || typeof o !== 'object') return; if (o.accountItem) { items.push(o.accountItem); return; } for (const v of Object.values(o)) walk(v); };
+    walk(x.data);
+    return items.map((it) => {
+      const ds = /"datasyncIdToken":"([^"]+)"/.exec(JSON.stringify(it))?.[1] || '';
+      return { name: rt(it.accountName), handle: rt(it.channelHandle) || rt(it.accountByline), avatar: fixUrl((it.accountPhoto?.thumbnails || []).slice(-1)[0]?.url), selected: !!it.isSelected, token: ds.includes('||') ? ds.split('||')[0] : '' };
+    });
+  },
+  async 'auth:setChannel'(token, name) {
+    const st = acc.read(), a = st.accounts.find((x) => x.id === st.active);
+    if (!a) throw new Error('Sign in first.');
+    if (token) { a.onBehalfOf = token; a.channelName = name || ''; } else { delete a.onBehalfOf; delete a.channelName; }
+    acc.write(st); resetSession();
+    return publicAccounts();
+  },
+
+  // ----- signed-in data -----
+  async 'me:subs'() {
+    const i = await authed();
+    const [vt, ct] = await Promise.all([tvPages(i, 'FEsubscriptions', 5), tvPages(i, 'FEchannels', 2).catch(() => [])]);
+    const channels = ct.map(tileChannel).filter(Boolean);
+    const byName = new Map(channels.map((c) => [c.name, c.id]));
+    const videos = tileVideos(vt).map((v) => ({ ...v, channelId: v.channelId || byName.get(v.channel) || '' }));
+    return { videos, channels, next: vt.next };
+  },
+  // The next uploads in the subscriptions feed, from where the last load stopped.
+  async 'me:subs-more'(cursor) {
+    const i = await authed(), vt = await tvPages(i, 'FEsubscriptions', 4, String(cursor));
+    return { videos: tileVideos(vt), next: vt.next };
+  },
+  // YouTube's own resume positions for recently watched videos, so every thumbnail can show its progress bar.
+  async 'me:progress'() { const i = await authed(); return tileVideos(await tvPages(i, 'FEhistory', 8)).filter((v) => v.watchedPct > 0).map((v) => ({ id: v.id, pct: v.watchedPct })); },
+  async 'me:history'() { const i = await authed(); return tileVideos(await tvPages(i, 'FEhistory', 2)); },
+  async 'me:playlists'() { const i = await authed(); return (await tvPages(i, 'FEplaylist_aggregation', 2)).map(tilePlaylist).filter(Boolean); },
+  async 'me:rate'(id, kind) {
+    checkId(id);
+    const i = await authed();
+    // The library still sends the video as a bare string; YouTube now wants {videoId}.
+    const path = kind === 'like' ? '/like/like' : kind === 'dislike' ? '/like/dislike' : '/like/removelike';
+    await i.actions.execute(path, { target: { videoId: id } });
+    return true;
+  },
+  async 'me:subscribe'(channelId, on) {
+    const i = await authed();
+    if (on) await i.interact.subscribe(channelId); else await i.interact.unsubscribe(channelId);
+    return true;
+  },
+  async 'me:comment'(id, text) {
+    checkId(id);
+    const i = await authed();
+    if (!String(text).trim()) throw new Error('Comment is empty.');
+    await i.interact.comment(id, String(text));
+    return true;
+  },
+  async 'me:addToPlaylist'(playlistId, videoId) { const i = await authed(); await i.playlist.addVideos(playlistId, [videoId]); return true; },
+  async 'yt:playlist'(id) {
+    if (PRIVATE_LISTS[id] && acc.read().active) return privatePlaylist(id);
+    const i = await innertube();
+    let pl;
+    try { pl = await i.getPlaylist(id); }
+    catch (e) { if (acc.read().active) return privatePlaylist(id); throw e; }
+    const info = pl.info || {};
+    let vids = collectVideos(pl.videos || []);
+    for (let n = 0; n < 20 && pl.has_continuation; n++) { pl = await pl.getContinuation(); vids = vids.concat(collectVideos(pl.videos || [])); }
+    return {
+      id, title: txt(info.title), author: txt(info.author?.name), authorId: info.author?.id || '', authorThumb: thumb(info.author?.thumbnails),
+      description: txt(info.description), views: txt(info.views), updated: txt(info.last_updated),
+      cover: thumb(info.thumbnails), total: txt(info.total_items) || String(vids.length), videos: vids,
+    };
+  },
+  async 'yt:subs-list'(id) { checkId(id); return (await videoInfo(id)).captionTracks || []; },
+  async 'yt:subs-get'(id, lang, auto) {
+    checkId(id); checkLang(lang);
+    await videoInfo(id);
+    const t = (captionUrls.get(id) || []).find((x) => x.lang === lang && x.auto === !!auto);
+    if (!t) throw new Error('No captions for that language.');
+    const r = await nativeFetch(t.url + (t.url.includes('?') ? '&' : '?') + 'fmt=vtt');
+    const text = r.ok ? await r.text() : '';
+    if (!text.startsWith('WEBVTT')) throw new Error('YouTube did not return captions.');
+    return text;
+  },
+
+  'settings:get'() { return store.read(); },
+  'settings:set'(patch) { const s = { ...store.read(), ...patch }; store.write(s); return s; },
+  async 'yt:related-more'(id) {
+    const info = relInfos.get(String(id)); if (!info) return { videos: [], done: true };
+    try { await info.getWatchNextContinuation(); } catch { return { videos: [], done: true }; }
+    return { videos: collectVideos(info.watch_next_feed || []), done: false };
+  },
+  'dev:log'(since) { return logRing.filter((l) => l.t > (+since || 0)); },
+  'dev:logClear'() { logRing.length = 0; return true; },
+  'dev:verbose'(on) { devVerbose = !!on; return true; },
+  async 'me:historyStart'(id, start) {
+    checkId(id);
+    const i = await authed();
+    const tv = Constants?.CLIENTS?.TV || { NAME: 'TVHTML5', VERSION: '7.20260311.12.00' };
+    // The tracking addresses must come from a player request made while signed in, otherwise YouTube does not tie the view to your account.
+    // SmartTube's finding: the playback nonce (cpn) has to be sent in the player request itself and then reused in the pings; a nonce YouTube never saw is ignored.
+    const cpn = crypto.randomBytes(12).toString('base64url').slice(0, 16);
+    let pt = null;
+    try {
+      const raw = await i.actions.execute('/player', {
+        videoId: id, cpn, contentCheckOk: true, racyCheckOk: true, parse: false,
+        // The same playback context SmartTube sends (without the signature timestamp the TV player answers "The page needs to be reloaded").
+        playbackContext: { contentPlaybackContext: { html5Preference: 'HTML5_PREF_WANTS', lactMilliseconds: 60000, isInlinePlaybackNoAd: true, signatureTimestamp: tvSts(i) }, devicePlaybackCapabilities: { supportsVp9Encoding: true, supportXhr: false } },
+      });
+      const t = (raw.data || raw).playbackTracking, d0 = raw.data || raw;
+      console.info(`history: player ${d0.playabilityStatus?.status || '?'}${d0.playabilityStatus?.reason ? ' (' + d0.playabilityStatus.reason + ')' : ''}, streams ${d0.streamingData ? 'yes' : 'no'}, tracking ${Object.keys(t || {}).join(',') || 'none'}`);
+      if (t?.videostatsPlaybackUrl?.baseUrl) pt = { videostats_playback_url: t.videostatsPlaybackUrl.baseUrl, videostats_watchtime_url: t.videostatsWatchtimeUrl?.baseUrl };
+    } catch {}
+    if (!pt?.videostats_playback_url) { const info = await (await innertube()).getInfo(id); pt = info.page?.[0]?.playback_tracking || info.playback_tracking; }
+    if (!pt?.videostats_playback_url) throw new Error('YouTube gave no playback tracking for this video.');
+    const client = { name: tv.NAME, version: tv.VERSION };
+    histInfos.set(id, { pt, cpn, client, last: +start || 0 }); capMap(histInfos, 20);
+    const r = await statsPing(i, pt.videostats_playback_url, client, { cpn, cmt: (+start || 0).toFixed(3) });
+    if (!r.ok) throw new Error('YouTube answered ' + r.status);
+    return true;
+  },
+  // mode: 'playing' (a regular report), 'paused', or 'final' (the video was left or ended). Each report covers the stretch watched since the last one.
+  async 'me:historyTime'(id, seconds, mode) {
+    const h = histInfos.get(String(id)); if (!h?.pt?.videostats_watchtime_url) return false;
+    const t = Math.max(0, +seconds || 0), st = Math.min(h.last || 0, t);
+    const p = { cpn: h.cpn, st: st.toFixed(3), et: t.toFixed(3), cmt: t.toFixed(3) };
+    if (mode === 'final') p.final = '1';
+    h.last = t;
+    const r = await statsPing(await authed(), h.pt.videostats_watchtime_url, h.client, p);
+    return r.ok;
+  },
+};
