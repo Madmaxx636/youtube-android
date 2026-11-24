@@ -2,7 +2,7 @@
 const devBuf = [];
 const scrub = (t) => t.replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, '[ip]').replace(/([?&](?:ip|key|sig|signature|token|access_token|authorization)=)[^&\s"]+/gi, '$1…').slice(0, 400) + (t.length > 400 ? ' …' : '');
 function dlog(level, ...a) {
-  const msg = a.map((x) => (x instanceof Error ? x.stack || x.message : typeof x === 'string' ? x : (() => { try { return JSON.stringify(x); } catch { return String(x); } })())).join(' ');
+  const msg = a.map((x) => (x instanceof Error ? x.stack || x.message : typeof x === 'string' ? x : (() => { try { if (x && typeof x === 'object') return Array.isArray(x) ? `[array ${x.length}]` : `[${x.constructor?.name || 'object'}]`; return String(x); } catch { return '[?]'; } })())).join(' '); // (objects are only named: the YouTube library logs huge ones and writing those out froze the page)
   // (the log can be copied and shared: no addresses, and long dumps are cut short)
   devBuf.push({ t: Date.now(), level, src: 'page', msg: scrub(msg) }); if (devBuf.length > 1000) devBuf.shift();
 }

@@ -1,7 +1,10 @@
 // Backend for the Android app. It runs inside the page (the Android shell has no Node), talks to YouTube with youtubei.js,
 // and sends every network request through the native bridge so the browser's cross-origin rules do not get in the way.
 // Most of the code below is the desktop app's main process, kept as close to it as possible.
-import { Innertube, Constants } from './lib/youtubei.js';
+import { Innertube, Constants, Utils } from './lib/youtubei.js';
+
+// The library logs the whole page objects it cannot read, and a browser keeps those alive for its console, which used up the page's memory.
+try { Utils.Log.setLevel(Utils.Log.Level.NONE); } catch {}
 
 const HIDDEN = false;
 const crypto = { randomBytes: (n) => { const b = crypto_.getRandomValues(new Uint8Array(n)); return { toString: (enc) => { let s = ''; for (const x of b) s += x.toString(16).padStart(2, '0'); if (enc === 'hex') return s; const bin = String.fromCharCode(...b); return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); } }; } };
@@ -47,7 +50,8 @@ window.__nfDone = (id, status, headersJson, b64, error) => {
   const p = window.__nf?.[id]; if (!p) return; delete window.__nf[id];
   if (error) return p.reject(new TypeError(error));
   const bin = atob(b64 || ''), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-  const hd = new Headers(); try { for (const [k, v] of Object.entries(JSON.parse(headersJson || '{}'))) hd.append(k, v); } catch {}
+  // the body arrives already decoded, so a leftover content-encoding or length would be wrong
+  const hd = new Headers(); try { for (const [k, v] of Object.entries(JSON.parse(headersJson || '{}'))) { if (/^(content-encoding|content-length|transfer-encoding)$/i.test(k)) continue; try { hd.append(k, v); } catch {} } } catch {}
   p.resolve(new Response([204, 205, 304].includes(status) ? null : u8, { status, headers: hd }));
 };
 const fetch = nativeFetch;
@@ -55,7 +59,22 @@ const fetch = nativeFetch;
 // ---------- accounts ----------
 let yt = null, ytPromise = null, ytAuth = null, authPromise = null, pendingLogin = null;
 function resetSession() { yt = null; ytPromise = null; ytAuth = null; authPromise = null; }
-const mkTube = (opts = {}) => Innertube.create({ generate_session_locally: true, fetch: nativeFetch, ...opts });
+// The library's own player download parses the whole 2.7 MB player script, which is far too heavy for a phone (and crashed the test browser),
+// so it is skipped. The iOS client's stream addresses need no unscrambling; the only thing taken from the player is its signature
+// timestamp, which the signed-in TV request needs, and a pattern match on the script finds that.
+const mkTube = (opts = {}) => Innertube.create({ generate_session_locally: true, retrieve_player: false, fetch: nativeFetch, ...opts });
+async function playerSts() {
+  const c = ls.get('sts', null);
+  if (c && c.v && Date.now() - c.at < 6 * 3600e3) return c.v;
+  try {
+    const ia = await (await nativeFetch('https://www.youtube.com/iframe_api')).text();
+    const id = /player\\?\/([\w-]{8})\\?\//.exec(ia)?.[1]; if (!id) throw new Error('no player id');
+    const js = await (await nativeFetch(`https://www.youtube.com/s/player/${id}/player_es6.vflset/en_US/base.js`)).text();
+    const v = +/signatureTimestamp[:=]\s*(\d{5})/.exec(js)?.[1];
+    if (!v) throw new Error('no timestamp');
+    ls.set('sts', { v, at: Date.now() }); return v;
+  } catch (e) { dlog('warn', 'signature timestamp:', e); return c?.v || 0; }
+}
 
 // Public data (search, playback, comments, channels, public playlists) always uses an anonymous session.
 async function innertube() {
@@ -72,6 +91,7 @@ async function buildAuthSession() {
   const opts = {};
   if (a.onBehalfOf) opts.on_behalf_of_user = a.onBehalfOf;
   const i = await mkTube(opts);
+  i.session.player = { signature_timestamp: await playerSts() };
   i.session.on('update-credentials', ({ credentials }) => {
     const s2 = acc.read(), x = s2.accounts.find((y) => y.id === a.id);
     if (x) { x.creds = seal(credentials); acc.write(s2); }
@@ -370,14 +390,17 @@ async function pickStreams(id, quality) {
   const lang = (f) => f.language || f.audio_track?.id?.split('.')?.[0] || '';
   if (want && want !== 'original' && audios.some((f) => lang(f).startsWith(want))) aud = audios.filter((f) => lang(f).startsWith(want));
   else { const orig = audios.filter((f) => f.audio_track?.audio_is_default); if (orig.length) aud = orig; }
-  const mp4a = aud.filter((f) => /mp4a/.test(f.mime_type)), pool = mp4a.length ? mp4a : aud;   // AAC plays everywhere
+  const ac = cfg().audioCodec, opus = aud.filter((f) => /opus/.test(f.mime_type)), mp4a = aud.filter((f) => /mp4a/.test(f.mime_type));
+  const pool = ac === 'opus' && opus.length ? opus : mp4a.length ? mp4a : aud;   // AAC plays everywhere unless Opus is asked for
   const bestAudio = pool.sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0))[0];
   if (quality === 'audio') { if (!bestAudio) throw new Error('No audio stream.'); return { video: null, audio: await url(bestAudio), dur: info.basic_info.duration }; }
   const h = heightOf(quality);
   const vids = (sd.adaptive_formats || []).filter((f) => f.has_video && !f.has_audio && f.height && f.height <= h && usable(f));
   const avc = vids.filter((f) => /avc1/.test(f.mime_type)), vp9 = vids.filter((f) => /vp09|vp9/.test(f.mime_type));
   // H.264 decodes in hardware on nearly every phone; VP9 only for sizes H.264 does not offer
-  const bestH = Math.max(0, ...vids.map((f) => f.height)), pickFrom = avc.some((f) => f.height === bestH) ? avc : vp9.length ? vp9 : vids;
+  const cc = cfg().codec, av1 = vids.filter((f) => /av01/.test(f.mime_type));
+  const bestH = Math.max(0, ...vids.map((f) => f.height));
+  const pickFrom = cc === 'vp9' && vp9.length ? vp9 : cc === 'av01' && av1.length ? av1 : avc.some((f) => f.height === bestH) ? avc : vp9.length ? vp9 : vids;
   const video = pickFrom.sort((a, b) => b.height - a.height || (b.bitrate || 0) - (a.bitrate || 0))[0];
   if (video && bestAudio) return { video: await url(video), audio: await url(bestAudio), height: video.height, dur: info.basic_info.duration };
   // fall back to a combined stream (360p)
@@ -386,6 +409,14 @@ async function pickStreams(id, quality) {
   return { video: await url(comb), audio: null, height: comb.height, dur: info.basic_info.duration };
 }
 
+// Two lookups at a time, at most six waiting: looking up every video on screen at once froze the page.
+const prefetchQ = [];
+function pumpPrefetch() {
+  while (prefetching < 2 && prefetchQ.length) {
+    const id = prefetchQ.shift(); prefetching++;
+    videoInfo(id).catch(() => {}).finally(() => { prefetching--; pumpPrefetch(); });
+  }
+}
 export const handlers = {
   async 'yt:home'(seeds) {
     // Signed in: your real recommendations from the TV home page.
@@ -418,7 +449,12 @@ export const handlers = {
   async 'yt:video'(id) { checkId(id); return videoInfo(id); },
   // Starts resolving a video's stream and details ahead of time (hovering a video, the next one in line), so opening it is quick.
   // Starts looking a video up ahead of time (hovering, the next one in line).
-  'yt:prefetch'(id) { checkId(id); videoInfo(id).catch(() => {}); return true; },
+  'yt:prefetch'(id, perf, urgent) {
+    checkId(id);
+    if (!prefetchQ.includes(id)) { urgent ? prefetchQ.unshift(id) : prefetchQ.push(id); while (prefetchQ.length > 6) prefetchQ.pop(); }
+    pumpPrefetch();
+    return true;
+  },
   // ----- comments: pages, replies, and (signed in) reply / like -----
   async 'yt:comments'(id, sort, cont) {
     if (!cont) checkId(id);

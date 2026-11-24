@@ -81,7 +81,13 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                return loader.shouldInterceptRequest(request.getUrl());
+                Uri u = request.getUrl();
+                String host = u.getHost();
+                if (host != null && host.endsWith(".googlevideo.com") && "/videoplayback".equals(u.getPath()) && "GET".equals(request.getMethod())) {
+                    WebResourceResponse m = media(request);
+                    if (m != null) return m;
+                }
+                return loader.shouldInterceptRequest(u);
             }
 
             @Override
@@ -209,6 +215,59 @@ public class MainActivity extends Activity {
         }
     }
 
+    private static final int MEDIA_CHUNK = 2 * 1024 * 1024;
+    private static final java.util.regex.Pattern RANGE = java.util.regex.Pattern.compile("bytes=(\\d*)-(\\d*)");
+
+    /**
+     * YouTube's video servers refuse a request that does not name the end of the range it wants ("bytes=0-" gets a 403), which
+     * is exactly what a video element asks for. So each media request is answered here with a bounded piece of the file (2 MB);
+     * the player then asks for the next piece as it plays, and for any place you seek to.
+     */
+    private WebResourceResponse media(WebResourceRequest request) {
+        HttpURLConnection c = null;
+        try {
+            Uri u = request.getUrl();
+            String range = request.getRequestHeaders().get("Range");
+            long start = 0, end = -1;
+            if (range != null) {
+                java.util.regex.Matcher m = RANGE.matcher(range);
+                if (m.find()) {
+                    if (!m.group(1).isEmpty()) start = Long.parseLong(m.group(1));
+                    if (!m.group(2).isEmpty()) end = Long.parseLong(m.group(2));
+                }
+            }
+            long total = -1;
+            try { String clen = u.getQueryParameter("clen"); if (clen != null) total = Long.parseLong(clen); } catch (NumberFormatException ignored) { }
+            long last = start + MEDIA_CHUNK - 1;
+            if (end >= 0) last = Math.min(last, end);
+            if (total > 0) last = Math.min(last, total - 1);
+            c = (HttpURLConnection) new URL(u.toString()).openConnection();
+            c.setConnectTimeout(20000);
+            c.setReadTimeout(40000);
+            c.setRequestProperty("Range", "bytes=" + start + "-" + last);
+            c.setRequestProperty("User-Agent", request.getRequestHeaders().containsKey("User-Agent") ? request.getRequestHeaders().get("User-Agent") : "Mozilla/5.0");
+            int code = c.getResponseCode();
+            if (code != 206 && code != 200) { c.disconnect(); return null; }   // let the page see the real failure
+            String cr = c.getHeaderField("Content-Range");
+            if (cr != null && cr.contains("/")) { try { total = Long.parseLong(cr.substring(cr.indexOf('/') + 1).trim()); } catch (NumberFormatException ignored) { } }
+            long length = c.getContentLengthLong();
+            if (length < 0) length = last - start + 1;
+            java.util.HashMap<String, String> h = new java.util.HashMap<>();
+            h.put("Accept-Ranges", "bytes");
+            h.put("Content-Length", String.valueOf(length));
+            h.put("Content-Range", "bytes " + start + "-" + (start + length - 1) + "/" + (total > 0 ? String.valueOf(total) : "*"));
+            h.put("Access-Control-Allow-Origin", "*");
+            String mime = c.getContentType(); if (mime == null) mime = "video/mp4"; if (mime.contains(";")) mime = mime.substring(0, mime.indexOf(';')).trim();
+            final HttpURLConnection conn = c;
+            return new WebResourceResponse(mime, null, 206, "Partial Content", h, new java.io.FilterInputStream(conn.getInputStream()) {
+                @Override public void close() throws java.io.IOException { try { super.close(); } finally { conn.disconnect(); } }
+            });
+        } catch (Throwable t) {
+            if (c != null) c.disconnect();
+            return null;
+        }
+    }
+
     private void done(String id, int status, String headers, String b64, String error) {
         final String js = "window.__nfDone(" + JSONObject.quote(id) + "," + status + "," + JSONObject.quote(headers) + "," + JSONObject.quote(b64) + "," + JSONObject.quote(error) + ")";
         runOnUiThread(() -> { if (web != null) web.evaluateJavascript(js, null); });
@@ -239,6 +298,8 @@ public class MainActivity extends Activity {
                     c.setRequestProperty(k, h.getString(k));
                 }
             }
+            // Asking for gzip ourselves turns off the connection's own decoding, so the body is decoded here, the same way every time.
+            c.setRequestProperty("Accept-Encoding", "gzip");
             if (!hasUa) c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36");
             String body = r.optString("body", "");
             if (!body.isEmpty() && !method.equals("GET") && !method.equals("HEAD")) {
@@ -249,6 +310,8 @@ public class MainActivity extends Activity {
             }
             int status = c.getResponseCode();
             InputStream in = status >= 400 ? c.getErrorStream() : c.getInputStream();
+            String enc = c.getContentEncoding();
+            if (in != null && enc != null && enc.equalsIgnoreCase("gzip")) in = new java.util.zip.GZIPInputStream(in);
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             if (in != null) {
                 byte[] buf = new byte[16384]; int n;
@@ -258,7 +321,9 @@ public class MainActivity extends Activity {
             JSONObject rh = new JSONObject();
             for (Map.Entry<String, List<String>> e : c.getHeaderFields().entrySet()) {
                 if (e.getKey() == null || e.getValue() == null || e.getValue().isEmpty()) continue;
-                rh.put(e.getKey().toLowerCase(), e.getValue().get(e.getValue().size() - 1));
+                String key = e.getKey().toLowerCase();
+                if (key.equals("content-encoding") || key.equals("content-length") || key.equals("transfer-encoding")) continue; // the body is already decoded
+                rh.put(key, e.getValue().get(e.getValue().size() - 1));
             }
             done(id, status, rh.toString(), android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP), "");
         } catch (Throwable t) {
