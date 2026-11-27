@@ -59,7 +59,7 @@ export function openVideo(v, c) {
     Object.assign(cur, { title: i.title || cur.title, channel: i.channel, channelId: i.channelId, channelThumb: i.channelThumb || cur.channelThumb }); renderDetails(); drawTitle();
     if (setting('subDefaultOn') && i.captionTracks && i.captionTracks.length) setCaptions(true);
     if (setting('prefetchNext')) { const n = related.find((x) => !x.isShort); n && window.api.prefetch(n.id).catch(() => {}); n && E.prefetchStream(n.id); }
-  }).catch((e) => { if (cur && cur.id === v.id) $('.perr').textContent = 'Could not load this video: ' + e.message; });
+  }).catch((e) => { console.log('[t] details: ' + (e && e.stack || e)); if (cur && cur.id === v.id && !info) $('.perr').textContent = 'Could not load this video: ' + e.message; });   // (a page problem after the details arrived must not cover a working player)
   if (S.signedIn) ensureSubs().then(() => cur && renderDetails());
 }
 const qualityPref = () => { const q = String(setting('quality')); return q === '0' ? 'auto' : q; };
@@ -250,7 +250,7 @@ const num = (n) => (n == null || n === '' ? '' : typeof n === 'number' || /^\d+$
 function renderDetails() {
   if (!info || !cur) return;
   const likes = num(info.likes), views = info.views ? fmtCount(+info.views) + ' views' : cur.views;
-  const tags = (info.description.match(/#[\p{L}\p{N}_]+/gu) || []).slice(0, 3).join(' ');
+  const tags = (String(info.description || '').match(/#[\p{L}\p{N}_]+/gu) || []).slice(0, 3).join(' ');
   const mine = ratings.get(cur.id);
   const subBtn = h('button.sub'); bindSubscribe(subBtn, info.channelId || cur.channelId);
   const actions = h('div.actions',
@@ -260,9 +260,9 @@ function renderDetails() {
     h('button.act', { onclick: () => saveMenu(cur) }, ic('save'), h('span', 'Save')),
     h('button.act', { onclick: () => toast('Clips are not available in this app') }, ic('clip'), h('span', 'Clip')));
   const sections = [
-    h('div.w-title', { onclick: openDescription }, h('h1', info.title)),
+    h('div.w-title', { onclick: openDescription }, h('h1', info.title || cur.title)),
     h('div.w-sub', { onclick: openDescription }, [views, info.published ? (info.relative || info.published) : cur.published].filter(Boolean).join('  '), tags ? '  ' + tags : '', h('b', '  …more')),
-    h('div.w-ch', { }, avatar(info.channelThumb || cur.channelThumb, info.channel, 'av'), h('div.w-chn', { onclick: () => app.openChannel(info.channelId) }, h('b', info.channel), h('span', info.subs || ' ')), subBtn),
+    h('div.w-ch', { }, avatar(info.channelThumb || cur.channelThumb, info.channel || cur.channel, 'av'), h('div.w-chn', { onclick: () => app.openChannel(info.channelId || cur.channelId) }, h('b', info.channel || cur.channel), h('span', info.subs || ' ')), subBtn),
     actions, commentsTeaser(), relatedBlock()];
   wd.replaceChildren(h('div.w-main', ...sections.slice(0, 5)), sections[5]);
 }
