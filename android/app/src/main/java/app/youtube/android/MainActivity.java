@@ -80,7 +80,9 @@ public class MainActivity extends Activity {
             AppLog.crash("crash in thread " + th.getName(), e);
             if (prev != null) prev.uncaughtException(th, e);
         });
-        engine = new VideoEngine(this);
+        jsc = new JscServer(this, this::solveInPage);
+        jsc.start();
+        engine = new VideoEngine(this, jsc.pluginsRoot());
         web = new WebView(this);
         web.setBackgroundColor(0xFF0F0F0F);
         WebSettings s = web.getSettings();
@@ -280,7 +282,34 @@ public class MainActivity extends Activity {
     }
 
     /** What the page can call. Everything here runs off the page's thread. */
+    private JscServer jsc;
+    private final java.util.concurrent.ConcurrentHashMap<String, String> jscScripts = new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.BlockingQueue<String[]>> jscWaits = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Runs a script in the page (a worker in the sandboxed solver frame) and returns what it printed. */
+    private String solveInPage(String script) throws Exception {
+        final String id = Long.toString(System.nanoTime(), 36);
+        java.util.concurrent.BlockingQueue<String[]> q = new java.util.concurrent.ArrayBlockingQueue<>(1);
+        jscScripts.put(id, script); jscWaits.put(id, q);
+        try {
+            runOnUiThread(() -> { if (web != null) web.evaluateJavascript("window.__jscSolve && window.__jscSolve(" + JSONObject.quote(id) + ")", null); });
+            String[] r = q.poll(140, java.util.concurrent.TimeUnit.SECONDS);
+            if (r == null) throw new Exception("the page did not answer");
+            if (r[1] != null && !r[1].isEmpty()) throw new Exception(r[1]);
+            return r[0];
+        } finally { jscScripts.remove(id); jscWaits.remove(id); }
+    }
+
     private class Bridge {
+        @JavascriptInterface
+        public String jscCode(String id) { String c = jscScripts.get(id); return c == null ? "" : c; }
+
+        @JavascriptInterface
+        public void jscDone(String id, String out, String err) {
+            java.util.concurrent.BlockingQueue<String[]> q = jscWaits.get(id);
+            if (q != null) q.offer(new String[] { out == null ? "" : out, err == null ? "" : err });
+        }
+
         @JavascriptInterface
         public String version() {
             try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return "0.1.0"; }

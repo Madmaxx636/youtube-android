@@ -58,7 +58,7 @@ export function openVideo(v, c) {
   hasApi() && window.api.video(v.id).then((i) => { if (!cur || cur.id !== v.id) return; info = i; E.state.info = i; related = i.related || []; localHistory.add({ ...cur, title: i.title || cur.title, channel: i.channel, channelId: i.channelId, duration: cur.duration });
     Object.assign(cur, { title: i.title || cur.title, channel: i.channel, channelId: i.channelId, channelThumb: i.channelThumb || cur.channelThumb }); renderDetails(); drawTitle();
     if (setting('subDefaultOn') && i.captionTracks && i.captionTracks.length) setCaptions(true);
-    if (setting('prefetchNext')) { const n = related.find((x) => !x.isShort); n && window.api.prefetch(n.id).catch(() => {}); }
+    if (setting('prefetchNext')) { const n = related.find((x) => !x.isShort); n && window.api.prefetch(n.id).catch(() => {}); n && E.prefetchStream(n.id); }
   }).catch((e) => { if (cur && cur.id === v.id) $('.perr').textContent = 'Could not load this video: ' + e.message; });
   if (S.signedIn) ensureSubs().then(() => cur && renderDetails());
 }

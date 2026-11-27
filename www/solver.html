@@ -1,6 +1,6 @@
 <!doctype html>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; worker-src blob:">
 <title></title>
 <script>
 // Runs the function that YouTube's player script defines for unscrambling stream addresses. This page is loaded in a sandboxed frame
@@ -8,6 +8,15 @@
 try { window.AndroidBridge = undefined; } catch (e) {}
 addEventListener('message', async (e) => {
   const m = e.data || {};
+  if (m.run != null) {   // a long script (yt-dlp's challenge solver): run it off the page's thread and hand back what it prints
+    try {
+      const src = 'let __o="";const console={log:(s)=>{__o+=s+"\\n"}};try{\n' + m.run + '\n;postMessage({ok:true,out:__o})}catch(e){postMessage({ok:false,err:String(e&&e.message||e)})}';
+      const w = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+      w.onmessage = (r) => { w.terminate(); e.source.postMessage({ id: m.id, ok: r.data.ok, value: r.data.out, err: r.data.err }, '*'); };
+      w.onerror = (r) => { w.terminate(); e.source.postMessage({ id: m.id, ok: false, err: String(r.message || 'worker error') }, '*'); };
+    } catch (err) { e.source.postMessage({ id: m.id, ok: false, err: String(err && err.message || err) }, '*'); }
+    return;
+  }
   try { const v = await (0, eval)(m.code); e.source.postMessage({ id: m.id, ok: true, value: v }, '*'); }
   catch (err) { e.source.postMessage({ id: m.id, ok: false, err: String(err && err.message || err) }, '*'); }
 });

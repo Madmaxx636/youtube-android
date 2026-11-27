@@ -7,6 +7,9 @@ The whole interface is new: it now follows the official YouTube app for Android,
 - Playback fixed on a real phone (found testing on a Moto G Power): the player kept asking for the same piece of the file and said "Reconnecting…". WebView applies the player's byte range to the proxy's answer itself, so the proxy now answers with a stream that stands for the whole file (skipping moves a position, nothing is downloaded) and fetches the 2 MB pieces behind it. Seeking and the end-of-file index some videos need now work.
 - Playback starts once the picture and the sound are both found and ready, like the official app (a quicker lookup was tried: it gave a picture in 10 seconds but no sound, because YouTube refuses those sound addresses without a token).
 
+- Faster start-up of a video on the phone: yt-dlp's slowest step (solving YouTube's script challenge, about 25 seconds in its own interpreter) now runs in the WebView's engine through a small yt-dlp plugin and a local server in the app (3 to 4 seconds). A lookup went from about 31 seconds to about 12. If the WebView path fails, yt-dlp falls back to its own engine.
+- Videos are also looked up ahead of time: the first two videos of the home page and of search results, and the next video while one plays, one at a time and never while the video you asked for is being looked up. A prepared video opens in under a second. This follows the existing "Prepare the next video" setting and stays off in data-saver and power-saver modes.
+
 - The bottom bar is solid instead of see-through, and fills the area behind the system navigation bar.
 - The log shows how long the stream lookup took (about 30 to 40 seconds with yt-dlp on this phone).
 

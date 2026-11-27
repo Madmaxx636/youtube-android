@@ -21,7 +21,7 @@ export function createHome() {
   const p = page({ tab: 'home', cls: 'home', hdr: null, onRefresh: () => feed.reset() });
   const hdr = h('header.hdr', topBar(), chips(['All', ...CHIPS], 'All', (c) => { chip = c; feed.reset(); p.scroller.scrollTop = 0; }, { explore: () => app.openExplore() }));
   p.scroller.insertBefore(hdr, p.body); p.hdr = hdr;
-  const feed = new Feed(p.scroller, { load: () => window.api.mHome(chip === 'All' ? '' : chip), skeletons: 3 });
+  const feed = new Feed(p.scroller, { load: () => window.api.mHome(chip === 'All' ? '' : chip), skeletons: 3, prepare: true });
   p.body.appendChild(feed.el);
   feed.reset(); p.feed = feed;
   import('../nav.js').then(() => {});

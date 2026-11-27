@@ -27,8 +27,11 @@ final class VideoEngine {
     private volatile String initError = null;
     private volatile String version = "";
 
-    VideoEngine(Context context) {
+    private final java.io.File plugins;
+
+    VideoEngine(Context context, java.io.File pluginsRoot) {
         app = context.getApplicationContext();
+        plugins = pluginsRoot;
         // Unpacking Python takes a few seconds the first time, so it happens in the background right away.
         starter.execute(() -> {
             try {
@@ -61,7 +64,13 @@ final class VideoEngine {
                     else req.addOption(o);
                 }
                 req.addOption("--no-warnings");
+                // yt-dlp keeps what it worked out about a player script (the slow part) in a cache folder; without a writable one it starts over every time.
+                java.io.File cache = new java.io.File(app.getNoBackupFilesDir(), "ytdlp-cache"); cache.mkdirs();
+                req.addOption("--cache-dir", cache.getAbsolutePath());
+                if (plugins != null) req.addOption("--plugin-dirs", plugins.getAbsolutePath());   // the plugin that lets the WebView solve the challenges
+                long t0 = System.currentTimeMillis();
                 YoutubeDLResponse r = YoutubeDL.getInstance().execute(req);
+                android.util.Log.d("YTdlp", "run took " + (System.currentTimeMillis() - t0) + " ms, cache entries " + countFiles(cache));
                 done.result(r.getOut(), null);
             } catch (Throwable t) {
                 AppLog.write("WARN", "engine", "yt-dlp failed: " + t.getMessage());
@@ -69,6 +78,8 @@ final class VideoEngine {
             }
         });
     }
+
+    private static int countFiles(java.io.File d) { int n = 0; java.io.File[] l = d.listFiles(); if (l != null) for (java.io.File f : l) n += f.isDirectory() ? countFiles(f) : 1; return n; }
 
     void update(Done done) {
         worker.execute(() -> {

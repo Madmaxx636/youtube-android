@@ -2,6 +2,7 @@
 import { h, ic, avatar, fmtDur } from './dom.js';
 import { app } from './app.js';
 import { S, progress } from './state.js';
+import * as engine from './engine.js';
 
 export const meta = (v) => [v.channel, v.views, v.published].filter(Boolean).join(' · ');
 const live = (v) => (v.badges || []).includes('LIVE');
@@ -78,6 +79,7 @@ export class Feed {
       const r = await this.o.load();
       if (gen !== this.gen) return;
       this.el.replaceChildren(); this.add(r.items); this.more = r.more;
+      if (this.o.prepare) setTimeout(() => { if (gen === this.gen) for (const it of r.items.filter((x) => x.type === 'video').slice(0, 2)) engine.prefetchStream(it.id); }, 1500);   // the top videos are the likeliest to be opened
       if (!r.items.length) this.el.appendChild(this.o.empty || emptyState('Nothing here yet'));
     } catch (e) {
       if (gen !== this.gen) return;

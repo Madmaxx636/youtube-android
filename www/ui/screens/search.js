@@ -39,7 +39,7 @@ export function showResults(q, replaceSearchPage) {
     h('button.ib', { 'aria-label': 'More options', onclick: () => menu([{ icon: 'tune', label: 'Search filters', onclick: () => {} }, { icon: 'cast', label: 'Cast', onclick: () => app.toast('No Cast devices found') }]) }, ic('more'))),
     chips(FILTERS.map((f) => f[0]), 'All', (c) => { filter = FILTERS.find((f) => f[0] === c)[1]; feed.reset(); p.scroller.scrollTop = 0; }));
   p.scroller.insertBefore(hdr, p.body); p.hdr = hdr;
-  const feed = new Feed(p.scroller, { load: () => window.api.mSearch(q, filter), skeletons: 3 });
+  const feed = new Feed(p.scroller, { load: () => window.api.mSearch(q, filter), skeletons: 3, prepare: true });
   p.body.appendChild(feed.el); feed.reset();
   if (replaceSearchPage) pop();   // the search box page gives way to the results
   push(p);

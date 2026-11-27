@@ -39,7 +39,7 @@ function general() {
     b.append(theme, row({ icon: 'shorts', title: 'Hide Shorts', sub: 'Remove Shorts shelves from your feeds', toggle: { key: 'hideShorts' } }),
       row({ icon: 'play', title: 'End screen suggestions', sub: 'Show "Up next" with a countdown when a video ends', toggle: { key: 'endScreen' } }),
       row({ icon: 'lock', title: 'Use my sign-in when lookups fail', sub: 'If YouTube turns the video engine away, ask as a TV app with your account', toggle: { key: 'signinFallback' } }),
-      row({ icon: 'download', title: 'Prepare the next video', sub: 'Look the next video up while one is playing', toggle: { key: 'prefetchNext' } }));
+      row({ icon: 'download', title: 'Prepare the next video', sub: 'Look up the next video, and the first videos of the home page and search results, ahead of time (opens almost at once; uses a little battery)', toggle: { key: 'prefetchNext' } }));
   });
 }
 function quality() {

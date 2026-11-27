@@ -427,14 +427,14 @@ async function ytdlpStreams(id, quality, perf) {
 const cfg = () => store.read();
 const resolveCache2 = new Map();
 const heightOf = (q) => (q === 'auto' || !q ? 1080 : /^\d+$/.test(String(q)) ? +q : 1080);
-async function pickStreams(id, quality) {
+async function pickStreams(id, quality, clients) {
   const yti = await innertube();
   let info = null, fallback = null, lastErr = null;
   const usable = (f) => f.url || f.signature_cipher || f.cipher;   // some entries come without an address (they cannot be played)
   // The iOS client hands out addresses for every size; the Android one now leaves the separate video and sound out, so it is only a fallback.
-  for (const client of ['IOS', 'ANDROID', 'ANDROID_VR', 'TV_EMBEDDED']) {
+  for (const client of clients || ['IOS', 'ANDROID', 'ANDROID_VR', 'TV_EMBEDDED']) {
     try {
-      const i = await yti.getBasicInfo(id, { client });
+      const t1 = Date.now(); const i = await yti.getBasicInfo(id, { client }); console.log('[t] ' + client + ' info ' + (Date.now() - t1) + ' ms');
       const sd0 = i.streaming_data, ad = (sd0?.adaptive_formats || []).filter(usable);
       if (ad.some((f) => f.has_video) && ad.some((f) => f.has_audio)) { info = i; break; }
       if (!fallback && (sd0?.formats || []).some(usable)) fallback = i;
@@ -927,6 +927,18 @@ function solverPage() {
   });
   return solverReady;
 }
+// yt-dlp (running on the phone) hands its challenge-solving script to the page: the WebView's engine does in seconds what yt-dlp's own needs half a minute for.
+window.__jscSolve = async (id) => {
+  try {
+    const f = await solverPage(), code = window.AndroidBridge.jscCode(id);
+    const out = await new Promise((res, rej) => {
+      const cid = ++solverSeq; solverCalls.set(cid, { res, rej });
+      setTimeout(() => { if (solverCalls.delete(cid)) rej(new Error('The solver took too long.')); }, 120000);
+      f.contentWindow.postMessage({ id: cid, run: code }, '*');
+    });
+    window.AndroidBridge.jscDone(id, String(out || ''), '');
+  } catch (e) { window.AndroidBridge.jscDone(id, '', String(e && e.message || e)); }
+};
 async function evalSandbox(code, ms = 15000) {
   const f = await solverPage();
   return new Promise((res, rej) => {
@@ -1012,8 +1024,38 @@ async function tvStreams(id, quality, perf) {
   dlog('info', `sign-in stream for ${id}: ${tvState.last.video || 'audio'} in ${tvState.last.ms} ms`);
   return v;
 }
+handlers['yt:stream-js'] = async (id, quality, forceProxy, safe, perf, clients) => { const t0 = Date.now(); const v = await pickStreams(id, quality || 'auto', clients); console.log('[t] stream-js ' + (Date.now() - t0) + ' ms ' + (v.height || '?') + 'p'); return v; };
+// Looking a stream up takes a while on a phone, so it is also done ahead of time (the first videos of a list, the next video): one at a time, and
+// never while the video you asked for is being looked up. A lookup already running is shared instead of started twice.
+const streamFlight = new Map();
+let streamFg = 0;
+const prefetchStreamQ = [];
+let prefetchStreamBusy = false;
+function lookupStream(key, run) {
+  if (streamFlight.has(key)) return streamFlight.get(key);
+  const p = run().finally(() => streamFlight.delete(key));
+  streamFlight.set(key, p); return p;
+}
+async function pumpStreamPrefetch() {
+  if (prefetchStreamBusy) return; prefetchStreamBusy = true;
+  try {
+    while (prefetchStreamQ.length) {
+      if (streamFg > 0) { await new Promise((r) => setTimeout(r, 1500)); continue; }
+      const [id, q, perf] = prefetchStreamQ.shift();
+      const key = id + '|' + q; if (resolveCache2.has(key)) continue;
+      const t0 = Date.now();
+      try { await lookupStream(key, () => handlers['yt:stream-run'](id, q, false, false, perf)); console.log('[t] prepared ' + id + ' in ' + (Date.now() - t0) + ' ms'); } catch {}
+    }
+  } finally { prefetchStreamBusy = false; }
+}
+handlers['yt:prefetch-stream'] = (id, q, perf) => {
+  checkId(id); q = q || 'auto';
+  if (resolveCache2.has(id + '|' + q) || streamFlight.has(id + '|' + q) || prefetchStreamQ.some((x) => x[0] === id)) return true;
+  prefetchStreamQ.push([id, q, perf || {}]); while (prefetchStreamQ.length > 3) prefetchStreamQ.shift();
+  pumpStreamPrefetch(); return true;
+};
 const baseStream = handlers['yt:stream'];
-handlers['yt:stream'] = async (id, quality, forceProxy, safe, perf) => {
+handlers['yt:stream-run'] = async (id, quality, forceProxy, safe, perf) => {
   checkId(id);
   const q = quality || cfg().quality || 'auto', key = id + '|' + q, hit = resolveCache2.get(key);
   if (hit && Date.now() - hit.at < 20 * 60 * 1000) return hit.v;
@@ -1024,5 +1066,12 @@ handlers['yt:stream'] = async (id, quality, forceProxy, safe, perf) => {
   if (!v) v = await pickStreams(id, q);
   resolveCache2.set(key, { v, at: Date.now() }); capMap(resolveCache2, 20);
   return v;
+};
+handlers['yt:stream'] = async (id, quality, forceProxy, safe, perf) => {
+  checkId(id);
+  const key = id + '|' + (quality || cfg().quality || 'auto'), hit = resolveCache2.get(key);
+  if (hit && Date.now() - hit.at < 20 * 60 * 1000) return hit.v;
+  streamFg++;
+  try { return await lookupStream(key, () => handlers['yt:stream-run'](id, quality, forceProxy, safe, perf)); } finally { streamFg--; }
 };
 if (/test/.test((window.AndroidBridge && AndroidBridge.version && AndroidBridge.version()) || '')) window.__tv = { tvPlayer, evalSandbox, tvEnv };   // test rig only
