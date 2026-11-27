@@ -389,7 +389,6 @@ public class MainActivity extends Activity {
      * the player then asks for the next piece as it plays, and for any place you seek to.
      */
     private WebResourceResponse media(WebResourceRequest request) {
-        HttpURLConnection c = null;
         try {
             Uri u = request.getUrl();
             String range = request.getRequestHeaders().get("Range");
@@ -403,42 +402,84 @@ public class MainActivity extends Activity {
             }
             long total = -1;
             try { String clen = u.getQueryParameter("clen"); if (clen != null) total = Long.parseLong(clen); } catch (NumberFormatException ignored) { }
-            long last = start + MEDIA_CHUNK - 1;
-            if (end >= 0) last = Math.min(last, end);
-            if (total > 0) last = Math.min(last, total - 1);
             // Addresses from the signed-in TV lookup are marked yt_ua=tv: they are fetched with the TV app's user agent, and the mark is not sent on.
-            boolean tv = "tv".equals(u.getQueryParameter("yt_ua"));
+            final boolean tv = "tv".equals(u.getQueryParameter("yt_ua"));
             String target = u.toString();
             if (tv) {
                 Uri.Builder nb = u.buildUpon().clearQuery();
                 for (String name : u.getQueryParameterNames()) { if (!name.equals("yt_ua")) for (String val : u.getQueryParameters(name)) nb.appendQueryParameter(name, val); }
                 target = nb.build().toString();
             }
-            c = (HttpURLConnection) new URL(target).openConnection();
-            c.setConnectTimeout(20000);
-            c.setReadTimeout(40000);
-            c.setRequestProperty("Range", "bytes=" + start + "-" + last);
-            c.setRequestProperty("User-Agent", tv ? "Mozilla/5.0 (DirectFB; Linux x86_64) Cobalt/4.13031-qa (unlike Gecko) Starboard/1" : (request.getRequestHeaders().containsKey("User-Agent") ? request.getRequestHeaders().get("User-Agent") : "Mozilla/5.0"));
-            int code = c.getResponseCode();
-            if (code != 206 && code != 200) { c.disconnect(); return null; }   // let the page see the real failure
-            String cr = c.getHeaderField("Content-Range");
-            if (cr != null && cr.contains("/")) { try { total = Long.parseLong(cr.substring(cr.indexOf('/') + 1).trim()); } catch (NumberFormatException ignored) { } }
-            long length = c.getContentLengthLong();
-            if (length < 0) length = last - start + 1;
+            final String ua = tv ? "Mozilla/5.0 (DirectFB; Linux x86_64) Cobalt/4.13031-qa (unlike Gecko) Starboard/1" : (request.getRequestHeaders().containsKey("User-Agent") ? request.getRequestHeaders().get("User-Agent") : "Mozilla/5.0");
+            final String url = target;
+            long last0 = start + MEDIA_CHUNK - 1;
+            if (end >= 0) last0 = Math.min(last0, end);
+            if (total > 0) last0 = Math.min(last0, total - 1);
+            long[] info = { total };
+            byte[] first = fetchRange(url, ua, start, last0, info);   // also learns the full size from the server
+            if (first == null) return null;                          // let the page see the real failure
+            total = info[0];
+            final long stop = end >= 0 ? (total > 0 ? Math.min(end, total - 1) : end) : (total > 0 ? total - 1 : start + first.length - 1);
+            android.util.Log.d("YTmedia", "req " + range + " -> " + start + "-" + stop + " total " + total + " mime " + u.getQueryParameter("mime"));
+            final long len = stop - start + 1;
+            final long s0 = start;
+            // WebView applies the Range header to this stream itself (it skips `start` bytes before reading), so the stream stands for the whole file:
+            // skipping only moves the position, and pieces are fetched where the position is, the first one being the piece fetched above.
+            final long stopF = stop;
+            java.io.InputStream body = new java.io.InputStream() {
+                long p = 0, curAt = s0; byte[] cur = first;
+                @Override public long skip(long n) { if (n <= 0) return 0; long k = Math.min(n, stopF + 1 - p); if (k < 0) k = 0; p += k; return k; }
+                @Override public int available() { return 0; }
+                @Override public int read() throws java.io.IOException { byte[] one = new byte[1]; int n = read(one, 0, 1); return n < 0 ? -1 : one[0] & 0xff; }
+                @Override public int read(byte[] b, int o, int l) throws java.io.IOException {
+                    if (p > stopF) return -1;
+                    if (cur == null || p < curAt || p >= curAt + cur.length) {
+                        byte[] nx = null;
+                        for (int tries = 0; tries < 3 && nx == null; tries++) nx = fetchRange(url, ua, p, Math.min(p + MEDIA_CHUNK - 1, stopF), new long[] { -1 });
+                        if (nx == null) throw new java.io.IOException("media piece at " + p + " failed");
+                        cur = nx; curAt = p;
+                    }
+                    int off = (int) (p - curAt), n = Math.min(l, cur.length - off);
+                    System.arraycopy(cur, off, b, o, n); p += n; return n;
+                }
+            };
             java.util.HashMap<String, String> h = new java.util.HashMap<>();
             h.put("Accept-Ranges", "bytes");
-            h.put("Content-Length", String.valueOf(length));
-            h.put("Content-Range", "bytes " + start + "-" + (start + length - 1) + "/" + (total > 0 ? String.valueOf(total) : "*"));
+            h.put("Content-Length", String.valueOf(len));
+            h.put("Content-Range", "bytes " + start + "-" + stop + "/" + (total > 0 ? String.valueOf(total) : "*"));
             h.put("Access-Control-Allow-Origin", "*");
-            String mime = c.getContentType(); if (mime == null) mime = "video/mp4"; if (mime.contains(";")) mime = mime.substring(0, mime.indexOf(';')).trim();
-            final HttpURLConnection conn = c;
-            return new WebResourceResponse(mime, null, 206, "Partial Content", h, new java.io.FilterInputStream(conn.getInputStream()) {
-                @Override public void close() throws java.io.IOException { try { super.close(); } finally { conn.disconnect(); } }
-            });
+            String mime = u.getQueryParameter("mime"); if (mime == null || mime.isEmpty()) mime = "video/mp4";
+            return new WebResourceResponse(mime, null, 206, "Partial Content", h, body);
         } catch (Throwable t) {
-            if (c != null) c.disconnect();
+            android.util.Log.d("YTmedia", "failed " + t);
             return null;
         }
+    }
+
+    /** One bounded piece of a media file. Returns null when the server refuses; info[0] gets the full size when the server says it. */
+    private byte[] fetchRange(String url, String ua, long a, long b, long[] info) {
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(url).openConnection();
+            c.setConnectTimeout(20000);
+            c.setReadTimeout(40000);
+            c.setRequestProperty("Range", "bytes=" + a + "-" + b);
+            c.setRequestProperty("User-Agent", ua);
+            int code = c.getResponseCode();
+            if (code != 206 && code != 200) { android.util.Log.d("YTmedia", "upstream " + code + " for " + a + "-" + b); return null; }
+            String cr = c.getHeaderField("Content-Range");
+            if (cr != null && cr.contains("/")) { try { info[0] = Long.parseLong(cr.substring(cr.indexOf('/') + 1).trim()); } catch (NumberFormatException ignored) { } }
+            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream((int) Math.min(MEDIA_CHUNK, Math.max(1024, b - a + 1)));
+            try (java.io.InputStream in = c.getInputStream()) {
+                byte[] buf = new byte[32768]; int n;
+                while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+            }
+            byte[] out = bo.toByteArray();
+            return out.length == 0 ? null : out;
+        } catch (Throwable t) {
+            android.util.Log.d("YTmedia", "piece " + a + "-" + b + " failed " + t);
+            return null;
+        } finally { if (c != null) c.disconnect(); }
     }
 
     private void callback(String fn, String id, String out, String err) {

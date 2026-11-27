@@ -4,6 +4,10 @@
 
 The whole interface is new: it now follows the official YouTube app for Android, on phones and on tablets. The YouTube side (backend, video engine, sign-in) is unchanged; the desktop app's pages are gone.
 
+- Playback fixed on a real phone (found testing on a Moto G Power): the player kept asking for the same piece of the file and said "Reconnecting…". WebView applies the player's byte range to the proxy's answer itself, so the proxy now answers with a stream that stands for the whole file (skipping moves a position, nothing is downloaded) and fetches the 2 MB pieces behind it. Seeking and the end-of-file index some videos need now work.
+- The bottom bar is solid instead of see-through, and fills the area behind the system navigation bar.
+- The log shows how long the stream lookup took (about 30 to 40 seconds with yt-dlp on this phone).
+
 - Phone: the top bar (logo, Cast, notifications, search) and the chip row slide away as you scroll down and come back as you scroll up; edge-to-edge video cards; the bottom bar (Home, Shorts, Create, Subscriptions, You, with your picture when signed in); pull down to refresh; a Shorts shelf in feeds.
 - Search: recent searches and suggestions, then results with filter chips (All, Videos, Channels, Playlists, Live, Today, Under 4 minutes) that keep loading as you scroll.
 - Watch page: the player on top with the official controls (minimise, autoplay switch, Cast, captions, settings, previous/play/next, a red seek bar with a preview picture while you drag, double-tap to skip 10 seconds), the title (tap for the description and chapters), the Subscribe button, Like/Dislike, Share, Download, Save and Clip, a comments card that opens the comments, and suggested videos with the "All / From channel / Related" chips. Drag the player down to shrink it into the mini player above the bottom bar; tap it to open again. Turning the phone sideways goes full screen, and leaving the app while a video plays starts picture-in-picture. At the end of a video an "Up next" countdown plays the next one.
