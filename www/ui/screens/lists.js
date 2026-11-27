@@ -49,7 +49,7 @@ export function createYou() {
     let hist = [];
     if (S.signedIn) { try { hist = await api().meHistory(); } catch {} } else hist = localHistory.list();
     const shelf = (title, onAll, children) => h('section.yshelf', h('header', h('h2', title), onAll && h('button.pill', { onclick: onAll }, 'View all')), children);
-    p.body.appendChild(shelf('History', () => openHistory(), hist.length ? h('div.hs.small', hist.slice(0, 12).map((v) => h('div.mv', { onclick: () => app.openVideo(v) }, h('div.th', h('img', { src: v.thumb, loading: 'lazy' }), v.duration ? h('span.badge', v.duration) : null), h('b', v.title), h('span', v.channel), h('button.ib.sm.mm', { onclick: (e) => { e.stopPropagation(); app.videoMenu(v); } }, ic('more'))))) : h('p.hint', 'Videos you watch will show up here')));
+    p.body.appendChild(shelf('History', () => openHistory(), hist.length ? h('div.hs.small', hist.slice(0, 12).map((v) => h('div.mv', { onclick: () => app.openVideo(v) }, h('div.th', h('img', { src: v.thumb || `https://i.ytimg.com/vi/${v.id}/mqdefault.jpg`, loading: 'lazy' }), v.duration ? h('span.badge', v.duration) : null), h('b', v.title), h('span', v.channel), h('button.ib.sm.mm', { onclick: (e) => { e.stopPropagation(); app.videoMenu(v); } }, ic('more'))))) : h('p.hint', 'Videos you watch will show up here')));
     if (S.signedIn) {
       let pls = []; try { pls = await api().mePlaylists(); } catch {}
       if (pls.length) p.body.appendChild(shelf('Playlists', () => openPlaylists(pls), h('div.hs.small', pls.slice(0, 12).map((x) => h('div.mv.pl', { onclick: () => app.openPlaylist(x.id) }, h('div.th', h('img', { src: x.thumb, loading: 'lazy' })), h('b', x.title), h('span', x.meta || 'Playlist'))))));

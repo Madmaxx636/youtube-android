@@ -110,7 +110,7 @@ export const progress = {
 };
 export const localHistory = {
   list: () => ls.get('history', []),
-  add(v) { const l = ls.get('history', []).filter((x) => x.id !== v.id); l.unshift({ id: v.id, title: v.title, channel: v.channel, channelId: v.channelId, thumb: v.thumb, duration: v.duration, views: v.views, published: v.published, t: Date.now() }); ls.set('history', l.slice(0, 150)); },
+  add(v) { const l = ls.get('history', []).filter((x) => x.id !== v.id); l.unshift({ id: v.id, title: v.title, channel: v.channel, channelId: v.channelId, thumb: v.thumb || `https://i.ytimg.com/vi/${v.id}/mqdefault.jpg`, duration: v.duration, views: v.views, published: v.published, t: Date.now() }); ls.set('history', l.slice(0, 150)); },
   remove(id) { ls.set('history', ls.get('history', []).filter((x) => x.id !== id)); },
   clear() { ls.set('history', []); },
 };

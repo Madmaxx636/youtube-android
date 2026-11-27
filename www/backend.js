@@ -336,7 +336,7 @@ function videoInfo(id) {
       published: txt(info.primary_info?.published) || '',
       relative: txt(info.primary_info?.relative_date) || '',
       channelThumb: thumb(info.secondary_info?.owner?.author?.thumbnails) || '',
-      subs: txt(info.secondary_info?.owner?.subscriber_count) || '',
+      subs: (() => { const t = txt(info.secondary_info?.owner?.subscriber_count) || ''; return /^n\/?a$/i.test(t.trim()) ? '' : t; })(),   // ("N/A" when the channel hides its count)
       related,
       loudnessDb: (() => { const v = info.page?.[0]?.player_config?.audio_config?.loudness_db; return typeof v === 'number' ? v : null; })(),
       storyboard: (() => {

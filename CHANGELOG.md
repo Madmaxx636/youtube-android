@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Captions work: the web answer often leaves the caption list out, so the list is now also asked of the app clients (the Captions menu said "not available" for videos that have them).
+- A video with no description no longer breaks the details page (this was the real cause of "Cannot read properties of undefined (reading 'match')" when going on to the next video), and an error after the details arrived no longer covers a working player. The card's title and channel are kept when the details lack them.
+- Channels that hide their subscriber count no longer show "N/A", and videos opened without a thumbnail (from a link) get YouTube's standard one in History.
+
 ## 0.2.1
 
 - The channel page's tab bar now moves up under the status bar when the top bar slides away (it left a gap with content showing through).
