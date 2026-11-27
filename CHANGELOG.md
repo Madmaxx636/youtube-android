@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.1
 
 - The channel page's tab bar now moves up under the status bar when the top bar slides away (it left a gap with content showing through).
 - Video details are asked for again (up to twice) when the library trips on one, which showed "Cannot read properties of undefined" in the player now and then.
