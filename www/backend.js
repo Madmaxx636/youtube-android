@@ -427,7 +427,7 @@ async function ytdlpStreams(id, quality, perf) {
 const cfg = () => store.read();
 const resolveCache2 = new Map();
 const heightOf = (q) => (q === 'auto' || !q ? 1080 : /^\d+$/.test(String(q)) ? +q : 1080);
-async function pickStreams(id, quality) {
+async function pickStreams(id, quality, combinedFirst) {
   const yti = await innertube();
   let info = null, fallback = null, lastErr = null;
   const usable = (f) => f.url || f.signature_cipher || f.cipher;   // some entries come without an address (they cannot be played)
@@ -445,6 +445,10 @@ async function pickStreams(id, quality) {
   if (!info) throw new Error(lastErr?.message || 'No playable stream found.');
   const sd = info.streaming_data, player = yti.session.player;
   const url = async (f) => (f.url || (await f.decipher(player)));
+  if (combinedFirst && quality !== 'audio') {   // picture and sound in one file (360p): the sound of the separate files is not always handed out
+    const one = (sd.formats || []).filter(usable).sort((x, y) => (y.height || 0) - (x.height || 0))[0];
+    if (one) return { video: await url(one), audio: null, height: one.height, dur: info.basic_info.duration };
+  }
   const want = cfg().audioLang;
   const audios = (sd.adaptive_formats || []).filter((f) => f.has_audio && !f.has_video && usable(f) && !f.is_drc);
   let aud = audios;
@@ -452,7 +456,7 @@ async function pickStreams(id, quality) {
   if (want && want !== 'original' && audios.some((f) => lang(f).startsWith(want))) aud = audios.filter((f) => lang(f).startsWith(want));
   else { const orig = audios.filter((f) => f.audio_track?.audio_is_default); if (orig.length) aud = orig; }
   const ac = cfg().audioCodec, opus = aud.filter((f) => /opus/.test(f.mime_type)), mp4a = aud.filter((f) => /mp4a/.test(f.mime_type));
-  const pool = ac === 'opus' && opus.length ? opus : mp4a.length ? mp4a : aud;   // AAC plays everywhere unless Opus is asked for
+  const pool = (ac === 'opus' || combinedFirst) && opus.length ? opus : mp4a.length ? mp4a : aud;   // (the quick lookup takes Opus: the AAC address of this client is refused on a phone)   // AAC plays everywhere unless Opus is asked for
   const bestAudio = pool.sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0))[0];
   if (quality === 'audio') { if (!bestAudio) throw new Error('No audio stream.'); return { video: null, audio: await url(bestAudio), dur: info.basic_info.duration }; }
   const h = heightOf(quality);
@@ -1012,6 +1016,26 @@ async function tvStreams(id, quality, perf) {
   dlog('info', `sign-in stream for ${id}: ${tvState.last.video || 'audio'} in ${tvState.last.ms} ms`);
   return v;
 }
+// A quick first lookup (youtubei.js, a few seconds) so a video can start while yt-dlp, which takes 30 to 40 seconds on a phone, finds the lasting addresses.
+const fastCache = new Map();
+handlers['yt:stream-fast'] = async (id, quality) => {
+  checkId(id);
+  const q = quality || cfg().quality || 'auto', key = id + '|' + q, hit = fastCache.get(key);
+  if (hit && Date.now() - hit.at < 10 * 60 * 1000) return hit.v;
+  const t0 = Date.now(), v = await pickStreams(id, q, true);
+  const mark = (u) => (u ? u + (u.includes('?') ? '&' : '?') + 'yt_ua=ios' : u);   // the shell fetches these as the iOS app does
+  v.video = mark(v.video);
+  // The iOS client's sound address is refused without a token; the VR client's is not.
+  try {
+    const yti = await innertube(), vi = await yti.getBasicInfo(id, { client: 'ANDROID_VR' });
+    const au = (vi.streaming_data?.adaptive_formats || []).filter((f) => f.has_audio && !f.has_video && (f.url || f.signature_cipher) && !f.is_drc);
+    const best = au.filter((f) => /opus/.test(f.mime_type)).sort((x, y) => (y.bitrate || 0) - (x.bitrate || 0))[0] || au.sort((x, y) => (y.bitrate || 0) - (x.bitrate || 0))[0];
+    if (best) { const u = best.url || (await best.decipher(yti.session.player)); v.audio = u + (u.includes('?') ? '&' : '?') + 'yt_ua=vr'; }
+  } catch (e) { console.log('[t] quick sound lookup failed: ' + String(e && e.message || e).slice(0, 120)); }
+  console.log('[t] quick lookup ' + (Date.now() - t0) + ' ms, ' + (v.height || '?') + 'p');
+  fastCache.set(key, { v, at: Date.now() }); capMap(fastCache, 10);
+  return v;
+};
 const baseStream = handlers['yt:stream'];
 handlers['yt:stream'] = async (id, quality, forceProxy, safe, perf) => {
   checkId(id);

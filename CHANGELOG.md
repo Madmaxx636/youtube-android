@@ -5,6 +5,8 @@
 The whole interface is new: it now follows the official YouTube app for Android, on phones and on tablets. The YouTube side (backend, video engine, sign-in) is unchanged; the desktop app's pages are gone.
 
 - Playback fixed on a real phone (found testing on a Moto G Power): the player kept asking for the same piece of the file and said "Reconnecting…". WebView applies the player's byte range to the proxy's answer itself, so the proxy now answers with a stream that stands for the whole file (skipping moves a position, nothing is downloaded) and fetches the 2 MB pieces behind it. Seeking and the end-of-file index some videos need now work.
+- Fast start: a video now begins within a few seconds from a quick youtubei.js lookup (about 0.3 s) while yt-dlp, which takes 30 to 40 seconds on a phone, finds the lasting addresses; when it has them the player switches over at the same place. The quick addresses have no working sound (YouTube refuses them without a token), so sound starts at the switch.
+
 - The bottom bar is solid instead of see-through, and fills the area behind the system navigation bar.
 - The log shows how long the stream lookup took (about 30 to 40 seconds with yt-dlp on this phone).
 

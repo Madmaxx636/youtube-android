@@ -403,14 +403,15 @@ public class MainActivity extends Activity {
             long total = -1;
             try { String clen = u.getQueryParameter("clen"); if (clen != null) total = Long.parseLong(clen); } catch (NumberFormatException ignored) { }
             // Addresses from the signed-in TV lookup are marked yt_ua=tv: they are fetched with the TV app's user agent, and the mark is not sent on.
-            final boolean tv = "tv".equals(u.getQueryParameter("yt_ua"));
+            final String mark = u.getQueryParameter("yt_ua");
+            final boolean tv = "tv".equals(mark), ios = "ios".equals(mark), vr = "vr".equals(mark);
             String target = u.toString();
-            if (tv) {
+            if (tv || ios || vr) {
                 Uri.Builder nb = u.buildUpon().clearQuery();
                 for (String name : u.getQueryParameterNames()) { if (!name.equals("yt_ua")) for (String val : u.getQueryParameters(name)) nb.appendQueryParameter(name, val); }
                 target = nb.build().toString();
             }
-            final String ua = tv ? "Mozilla/5.0 (DirectFB; Linux x86_64) Cobalt/4.13031-qa (unlike Gecko) Starboard/1" : (request.getRequestHeaders().containsKey("User-Agent") ? request.getRequestHeaders().get("User-Agent") : "Mozilla/5.0");
+            final String ua = vr ? "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip" : ios ? "com.google.ios.youtube/20.11.6 (iPhone10,4; U; CPU iOS 16_7_7 like Mac OS X)" : tv ? "Mozilla/5.0 (DirectFB; Linux x86_64) Cobalt/4.13031-qa (unlike Gecko) Starboard/1" : (request.getRequestHeaders().containsKey("User-Agent") ? request.getRequestHeaders().get("User-Agent") : "Mozilla/5.0");
             final String url = target;
             long last0 = start + MEDIA_CHUNK - 1;
             if (end >= 0) last0 = Math.min(last0, end);
@@ -466,7 +467,7 @@ public class MainActivity extends Activity {
             c.setRequestProperty("Range", "bytes=" + a + "-" + b);
             c.setRequestProperty("User-Agent", ua);
             int code = c.getResponseCode();
-            if (code != 206 && code != 200) { android.util.Log.d("YTmedia", "upstream " + code + " for " + a + "-" + b); return null; }
+            if (code != 206 && code != 200) { String eb = ""; try { java.io.InputStream es = c.getErrorStream(); if (es != null) { byte[] x = new byte[200]; int n = es.read(x); if (n > 0) eb = new String(x, 0, n); } } catch (Exception ignored) { } android.util.Log.d("YTmedia", "upstream " + code + " for " + a + "-" + b + " itag " + Uri.parse(url).getQueryParameter("itag") + " c " + Uri.parse(url).getQueryParameter("c") + " mime " + Uri.parse(url).getQueryParameter("mime") + " ua " + ua + " body " + eb.replace("\n", " ")); return null; }
             String cr = c.getHeaderField("Content-Range");
             if (cr != null && cr.contains("/")) { try { info[0] = Long.parseLong(cr.substring(cr.indexOf('/') + 1).trim()); } catch (NumberFormatException ignored) { } }
             java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream((int) Math.min(MEDIA_CHUNK, Math.max(1024, b - a + 1)));

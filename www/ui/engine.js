@@ -17,11 +17,11 @@ export const state = { id: null, info: null, quality: 'auto', speed: 1, segments
 const reconnects = { n: 0, t: 0 };
 
 function reconnect(why) {
-  if (!state.id) return false;
+  if (!state.id || state.quick) return false;
   const now = Date.now(); if (now - reconnects.t > 120000) reconnects.n = 0;
   if (reconnects.n >= 4) { log('reconnect refused', why); return false; }
   reconnects.n++; reconnects.t = now; log('reconnect', why); emit('player:note', 'Reconnecting…');
-  load(state.id, { quality: state.quality, start: video.currentTime || 0, safe: reconnects.n >= 2 }).catch(() => {});
+  load(state.id, { quality: state.quality, start: video.currentTime || 0, safe: reconnects.n >= 2, noFast: true }).catch(() => {});
   return true;
 }
 function swapAudio(src, t) {
@@ -33,7 +33,7 @@ function swapAudio(src, t) {
 }
 const audioFix = { n: 0, t: 0 };
 function audioFailed(why) {
-  if (!audioActive || !state.id) return;
+  if (!audioActive || !state.id || state.quick) return;
   const now = Date.now(); if (now - audioFix.t > 60000) audioFix.n = 0;
   audioFix.t = now; audioFix.n++; log('sound failed', why, audioFix.n);
   if (audioFix.n <= 2) swapAudio(audioUrl, video.currentTime); else reconnect('sound: ' + why);
@@ -62,7 +62,7 @@ setInterval(() => { if (audioActive && audioGo && !video.paused && !video.seekin
 const wd = { v: 0, a: 0, stall: 0 };
 let vStall = { t: -1, n: 0 };
 setInterval(() => {   // the picture itself stuck while the sound goes on (a stream that stopped answering): look the video up again
-  if (!state.id || video.paused || video.ended || video.seeking || !video.currentSrc) { vStall.n = 0; return; }
+  if (!state.id || state.quick || video.paused || video.ended || video.seeking || !video.currentSrc) { vStall.n = 0; return; }
   if (Math.abs(video.currentTime - vStall.t) < 0.05) { if (++vStall.n >= 8) { vStall.n = 0; log('picture stalled for 8 s'); reconnect('picture stalled'); } } else vStall.n = 0;
   vStall.t = video.currentTime;
 }, 1000);
@@ -85,27 +85,49 @@ export function reset() {
   audio.removeAttribute('src'); audio.load(); audioActive = false;
 }
 const ready = (el) => (el.readyState >= 3 ? Promise.resolve() : new Promise((r) => el.addEventListener('canplay', r, { once: true })));
-export async function load(id, o = {}) {
-  const my = ++loadSeq; state.error = null;
-  const perf = { data: !!setting('dataSaver'), power: !!setting('powerSaver') };
-  let s;
-  try { s = await api().stream(id, o.quality || state.quality || 'auto', false, !!o.safe, perf); }
-  catch (e) { if (my === loadSeq) { state.error = e.message || String(e); emit('player:error', state.error); } return; }
-  if (my !== loadSeq || state.id !== id) return;
-  state.via = s.via || ''; state.limited = !!s.limited;
+// Starts playing a set of addresses (at `t` seconds); `play` says whether it should run once ready.
+async function apply(s, t, play, my) {
   reset();
   video.src = s.video || s.audio;
   if (s.video && s.audio) { audio.src = s.audio; audioUrl = s.audio; audioActive = true; }
-  const t = o.start || 0;
   if (t > 0.5) { try { video.currentTime = t; if (audioActive) audio.currentTime = t; } catch {} }
   video.playbackRate = state.speed;
   await Promise.race([Promise.all([ready(video), audioActive ? ready(audio) : null]), new Promise((r) => setTimeout(r, 6000))]);
   if (my !== loadSeq) return;
-  if (o.autoplay !== false) video.play().catch(() => {});
+  if (play) video.play().catch(() => {});
+}
+// A quick lookup lets the video start in a few seconds; the slow one (yt-dlp, 30 to 40 seconds on a phone) then takes over at the same place.
+export async function load(id, o = {}) {
+  const my = ++loadSeq; state.error = null;
+  const perf = { data: !!setting('dataSaver'), power: !!setting('powerSaver') };
+  const quality = o.quality || state.quality || 'auto', stale = () => my !== loadSeq || state.id !== id;
+  const full = api().stream(id, quality, false, !!o.safe, perf);
+  let fullDone = false, fullRes = null, fullErr = null;
+  full.then((s) => { fullRes = s; }, (e) => { fullErr = e; }).finally(() => { fullDone = true; });
+  let s = null, quick = false;
+  if (!o.safe && !o.noFast && api().streamFast) {
+    const fast = api().streamFast(id, quality).catch(() => null);
+    s = await Promise.race([full.catch(() => null), fast.then((f) => (f && !fullDone ? f : new Promise(() => {})))]);
+    if (s && s !== fullRes) quick = true;
+    if (!s) { try { s = await full; } catch (e) { s = null; } }
+  } else { try { s = await full; } catch (e) { s = null; } }
+  if (stale()) return;
+  if (!s) { const e = fullErr || new Error('No playable stream found.'); state.error = e.message || String(e); emit('player:error', state.error); return; }
+  state.via = s.via || (quick ? 'quick' : ''); state.limited = !!s.limited; state.quick = quick;
+  await apply(s, o.start || 0, o.autoplay !== false, my);
+  if (quick) {
+    log('playing from the quick lookup; waiting for the full one');
+    await full.catch(() => null);
+    if (stale() || !fullRes) { state.quick = false; return; }
+    state.quick = false; state.via = fullRes.via || '';
+    const t = video.currentTime || 0, wasPlaying = !video.paused && !video.ended;
+    log('switching to the full lookup at ' + t.toFixed(1));
+    await apply(fullRes, t, wasPlaying, my);
+  }
 }
 export function open(id) { state.id = id; state.segments = []; state.cues = []; histSent = null; lastSave = 0; reconnects.n = 0; }
 export function setSpeed(s) { state.speed = s; video.playbackRate = s; if (setting('rememberSpeed')) import('./state.js').then((m) => m.setSetting('speed', s)); }
-video.addEventListener('error', () => { if (state.id && video.currentSrc) { log('video error', video.error && video.error.code); reconnect('video error'); } });
+video.addEventListener('error', () => { if (state.quick) { log('quick address failed; waiting for the full lookup'); return; } if (state.id && video.currentSrc) { log('video error', video.error && video.error.code); reconnect('video error'); } });
 
 // ---------- SponsorBlock ----------
 const SB = ['sponsor', 'selfpromo', 'interaction', 'intro', 'outro', 'preview', 'music_offtopic', 'filler'];

@@ -35,7 +35,7 @@ window.api = {
   video: (id) => call('yt:video', id), comments: (id, s, c) => call('yt:comments', id, s, c), replies: (c, m) => call('yt:replies', c, m),
   commentReply: (c, t) => call('me:commentReply', c, t), commentLike: (c, o) => call('me:commentLike', c, o),
   channel: (id) => call('yt:channel', id), channelInfo: (id) => call('yt:channelInfo', id), channelTab: (id, t, s, c) => call('yt:channelTab', id, t, s, c),
-  meProgress: () => call('me:progress'), stream: (id, q, force, safe, perf) => call('yt:stream', id, q, force, safe, perf),
+  meProgress: () => call('me:progress'), stream: (id, q, force, safe, perf) => call('yt:stream', id, q, force, safe, perf), streamFast: (id, q) => call('yt:stream-fast', id, q),
   download: (id, k, o) => call('yt:download', id, k, o), openDownloads: none, relaunch: () => location.reload(), quit: () => B.finish && B.finish(),
   streamStats: () => Promise.resolve([]), relatedMore: (id) => call('yt:related-more', id), playerCheck: none,
   spellSuggest: () => null,
