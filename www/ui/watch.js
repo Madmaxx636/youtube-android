@@ -375,7 +375,7 @@ function commentView(c, level = 0) {
     h('div.cm-h', h('b' + (c.isOwner ? '.own' : ''), c.author), h('span', c.published)),
     h('div.cm-t', linkify(c.text)), h('div.cm-a', like, h('button.cact', { onclick: () => { if (!S.signedIn) return app.signIn('Sign in to reply.'); replyBox(); } }, ic('comment')),
       c.hearted ? h('span.heart', ic('heart')) : null),
-    c.replies && level === 0 ? h('button.rep', { onclick: async (e) => { if (shown) { replies.replaceChildren(); shown = false; return; } shown = true; replies.replaceChildren(h('div.empty', 'Loading…')); try { const r = await window.api.replies(c.id); replies.replaceChildren(...r.replies.map((x) => commentView(x, 1))); } catch (er) { replies.replaceChildren(h('div.empty', er.message)); } } }, c.replies + ' replies') : null, replies));
+    c.replies && c.replies !== '0' && c.hasReplies !== false && level === 0 ? h('button.rep', { onclick: async (e) => { if (shown) { replies.replaceChildren(); shown = false; return; } shown = true; replies.replaceChildren(h('div.empty', 'Loading…')); try { const r = await window.api.replies(c.id); replies.replaceChildren(...r.replies.map((x) => commentView(x, 1))); } catch (er) { replies.replaceChildren(h('div.empty', er.message)); } } }, c.replies + (c.replies === '1' ? ' reply' : ' replies')) : null, replies));
   const replyBox = () => { const i = h('input', { placeholder: 'Add a reply…', type: 'text' }); i.addEventListener('keydown', async (e) => { if (e.key === 'Enter' && i.value.trim()) { try { await window.api.commentReply(c.id, i.value.trim()); toast('Reply posted'); i.remove(); } catch (er) { toast(er.message); } } }); row.querySelector('.cm-b').appendChild(i); i.focus(); };
   return row;
 }

@@ -36,6 +36,11 @@ export async function start() {
   watch.init();
   window.__app = app; import('./engine.js').then((E) => (window.__E = E));
   window.__ui = { back: nav.back, openVideoId: (id) => app.openVideoId(id), wantsPip: () => !!(S.settings.pip && app.watchState && app.watchState().mode === 'full' && !E.video.paused) };
+  // The shell must decide at the moment you leave the app, so tell it ahead of time whether a picture-in-picture window is wanted.
+  let pipSent = null;
+  const pipTell = () => { const w = window.__ui.wantsPip(); if (w !== pipSent) { pipSent = w; try { window.AndroidBridge && AndroidBridge.setPip && AndroidBridge.setPip(w); } catch {} } };
+  for (const ev of ['play', 'pause', 'ended', 'emptied']) E.video.addEventListener(ev, pipTell);
+  setInterval(pipTell, 1000);
   window.__pip = (on) => root.classList.toggle('pip', on);
   window.api.onOpenVideo((id) => app.openVideoId(id));
   nav.start();

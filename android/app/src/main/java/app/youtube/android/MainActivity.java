@@ -59,7 +59,6 @@ public class MainActivity extends Activity {
     private VideoEngine engine;
     private String lastInsets = null;
     private String insetValues = "0,0,0,0";
-    private boolean pipWanted = false;
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     @Override
@@ -215,15 +214,27 @@ public class MainActivity extends Activity {
         } else immersive(on);
     }
 
+    private volatile boolean pipWanted = false;
+
+    private android.app.PictureInPictureParams pipParams(boolean auto) {
+        android.app.PictureInPictureParams.Builder b = new android.app.PictureInPictureParams.Builder().setAspectRatio(new android.util.Rational(16, 9));
+        if (Build.VERSION.SDK_INT >= 31) b.setAutoEnterEnabled(auto);
+        return b.build();
+    }
+
+    /** The page says whether a video is playing in the full player (so leaving the app should shrink it into a floating window). */
+    void setPipWanted(boolean on) {
+        pipWanted = on;
+        if (Build.VERSION.SDK_INT >= 31) { try { setPictureInPictureParams(pipParams(on)); } catch (Exception ignored) { } }
+    }
+
     @Override
     public void onUserLeaveHint() {
         super.onUserLeaveHint();
-        if (Build.VERSION.SDK_INT < 26 || web == null) return;
-        web.evaluateJavascript("(window.__ui && window.__ui.wantsPip ? window.__ui.wantsPip() : false)", v -> {
-            if ("true".equals(v)) {
-                try { enterPictureInPictureMode(new android.app.PictureInPictureParams.Builder().setAspectRatio(new android.util.Rational(16, 9)).build()); } catch (Exception ignored) { }
-            }
-        });
+        // It has to be decided right here: asking the page first is too late, the app is already on its way to the background.
+        if (Build.VERSION.SDK_INT >= 26 && pipWanted) {
+            try { enterPictureInPictureMode(pipParams(false)); } catch (Exception ignored) { }
+        }
     }
 
     @Override
@@ -306,6 +317,9 @@ public class MainActivity extends Activity {
     }
 
     private class Bridge {
+        @JavascriptInterface
+        public void setPip(final boolean on) { runOnUiThread(() -> setPipWanted(on)); }
+
         @JavascriptInterface
         public String jscCode(String id) { String c = jscScripts.get(id); return c == null ? "" : c; }
 

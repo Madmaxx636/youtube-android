@@ -10,6 +10,9 @@ The whole interface is new: it now follows the official YouTube app for Android,
 - Faster start-up of a video on the phone: yt-dlp's slowest step (solving YouTube's script challenge, about 25 seconds in its own interpreter) now runs in the WebView's engine through a small yt-dlp plugin and a local server in the app (3 to 4 seconds). A lookup went from about 31 seconds to about 12. If the WebView path fails, yt-dlp falls back to its own engine.
 - Videos are also looked up ahead of time: the first two videos of the home page and of search results, and the next video while one plays, one at a time and never while the video you asked for is being looked up. A prepared video opens in under a second. This follows the existing "Prepare the next video" setting and stays off in data-saver and power-saver modes.
 
+- Picture-in-picture now really starts when you leave the app while a video plays (the shell was asking the page too late); the page tells the shell ahead of time, and Android 12 and later also start it with the swipe-home gesture.
+- Fixes: the Shorts status bar icons were invisible (dark on black), the grey oval WebView poster no longer flashes while a video loads, comments with no replies no longer show "0 replies", and the next Shorts are looked up ahead of time.
+
 - The bottom bar is solid instead of see-through, and fills the area behind the system navigation bar.
 - The log shows how long the stream lookup took (about 30 to 40 seconds with yt-dlp on this phone).
 
