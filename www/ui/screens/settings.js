@@ -75,7 +75,7 @@ function sponsor() {
 function about() {
   sub('About', (b) => {
     const ver = (window.AndroidBridge && AndroidBridge.version && AndroidBridge.version()) || '';
-    const eng = h('small', 'Checking…'); b.append(row({ icon: 'info', title: 'App version', sub: ver }), h('button.srow2', h('span.ic-gap'), h('span.lbl', h('b', 'Video engine'), eng)),
+    const eng = h('small', 'Checking…'); b.append(row({ icon: 'info', title: 'App version', sub: ver }), h('button.srow2', h('span', { style: 'width:24px;flex:none' }), h('span.lbl', h('b', 'Video engine'), eng)),
       row({ icon: 'download', title: 'Update the video engine', sub: 'Looks for a newer yt-dlp', onclick: async () => { toast('Updating…'); try { toast(String(await window.api.engineUpdate()).slice(0, 80) || 'Done'); eng.textContent = window.api.engineStatus(); } catch (e) { toast(e.message); } } }),
       row({ icon: 'share', title: 'Share a bug report', sub: 'Opens the share sheet before anything is sent', onclick: () => app.bugReport() }));
     try { eng.textContent = window.api.engineStatus(); } catch { eng.textContent = 'not available'; }
