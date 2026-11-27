@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.0 (in progress)
+
+The whole interface is new: it now follows the official YouTube app for Android, on phones and on tablets. The YouTube side (backend, video engine, sign-in) is unchanged; the desktop app's pages are gone.
+
+- Phone: the top bar (logo, Cast, notifications, search) and the chip row slide away as you scroll down and come back as you scroll up; edge-to-edge video cards; the bottom bar (Home, Shorts, Create, Subscriptions, You, with your picture when signed in); pull down to refresh; a Shorts shelf in feeds.
+- Search: recent searches and suggestions, then results with filter chips (All, Videos, Channels, Playlists, Live, Today, Under 4 minutes) that keep loading as you scroll.
+- Watch page: the player on top with the official controls (minimise, autoplay switch, Cast, captions, settings, previous/play/next, a red seek bar with a preview picture while you drag, double-tap to skip 10 seconds), the title (tap for the description and chapters), the Subscribe button, Like/Dislike, Share, Download, Save and Clip, a comments card that opens the comments, and suggested videos with the "All / From channel / Related" chips. Drag the player down to shrink it into the mini player above the bottom bar; tap it to open again. Turning the phone sideways goes full screen, and leaving the app while a video plays starts picture-in-picture. At the end of a video an "Up next" countdown plays the next one.
+- Shorts tab: full-screen vertical videos, swipe for the next, with the like, comments, share and more buttons on the right.
+- Subscriptions (channel strip and feed), You (history and playlists shelves, Watch later, Liked videos, Settings), history, playlists, channel pages (Home, Videos, Shorts, Live, Playlists, About), Explore and notifications (new uploads from your subscriptions).
+- Tablets (smallest side 600 dp or more): a navigation rail instead of the bottom bar, a wide search box, video grids, sheets as centred cards, and on the watch page the player and details on the left with the suggested videos in a column on the right.
+- Settings laid out like the official app's: General (appearance: device, dark or light), Autoplay, Video quality preferences, Captions, Data saving, History & privacy, SponsorBlock, About (version, video engine, bug report).
+- The shell draws behind the system bars and tells the page their size, colours the status and navigation bars to match the page (light or dark icons), hides them in full screen, turns the phone to landscape or portrait for full screen, keeps the screen on while playing, and supports picture-in-picture.
+- Backend: home, search and Shorts come as typed pages with "more" tokens (`m:home`, `m:search`, `m:more`, `m:shorts`), so feeds keep loading.
+
+What is not real yet: Cast, voice search, Create (Short, upload, live), Download and Clip show a short message instead of working; the YouTube wordmark is drawn as text (the font is Roboto where the phone has it); notifications are the latest uploads from your subscriptions, not YouTube's own list. Videos that yt-dlp cannot get a full-length address for (YouTube's proof-of-origin rule) still stop playing; the desktop app's signed-in fallback is not in the Android app. Nothing here has run on a real phone or tablet yet: it was checked in a desktop browser engine at phone (412 x 915), tablet (1280 x 800, 800 x 1280) and landscape phone sizes, with screenshots, and the Java shell was compiled but not run.
+
 ## 0.1.1 (in progress)
 
 - Bug reports: Settings, About has "Share a bug report" (the share sheet shows it before anything is sent), and Settings, General, Advanced has a shortcut to it. The report has the app version, Android version, phone model, processor, WebView version, memory, the video engine's state, whether you are signed in, your settings and the recent warnings, errors and crashes; IP addresses and tokens are removed.

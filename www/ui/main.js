@@ -1,0 +1,39 @@
+import { h } from './dom.js';
+import { app } from './app.js';
+import { S, loadState, applyTheme, measure, on, queue } from './state.js';
+import * as nav from './nav.js';
+import * as ov from './overlay.js';
+import { createHome } from './screens/home.js';
+import * as watch from './watch.js';
+import * as E from './engine.js';
+import { createShorts, openShortById } from './screens/shorts.js';
+import { signIn, accountMenu, bugReport } from './screens/account.js';
+import { openSettings } from './screens/settings.js';
+import { openSearch, showResults } from './screens/search.js';
+import { createSubs, createYou, openPlaylist, openChannel, openNotifications, openExplore, openHistory } from './screens/lists.js';
+
+export async function start() {
+  const root = document.getElementById('app');
+  await loadState(); applyTheme(); measure();
+  window.addEventListener('resize', measure);
+  nav.mount(root);
+  Object.assign(app, {
+    toast: ov.toast, goHome: () => nav.switchTab('home'), back: nav.back,
+    signIn, accountMenu, bugReport, openSettings, closeWatch: watch.close, goShorts: () => nav.switchTab('shorts'),
+    openChannel, openPlaylist, openNotifications, openExplore, openHistory,
+    search: (q, run) => (run ? showResults(q) : openSearch(q)),
+    videoMenu: (v) => ov.menu([{ icon: 'queue', label: 'Add to queue', onclick: () => { queue.items.push(v); ov.toast('Added to queue'); } }, { icon: 'clock', label: 'Save to Watch later', onclick: () => watch.saveMenu(v) }, { icon: 'save', label: 'Save to playlist', onclick: () => watch.saveMenu(v) }, { icon: 'download', label: 'Download', onclick: () => ov.toast('Downloads are not available yet') }, { icon: 'share', label: 'Share', onclick: () => { try { window.AndroidBridge.share('https://youtu.be/' + v.id); } catch {} } }]),
+    openShorts: (id) => openShortById(id), createMenu: () => ov.menu([{ icon: 'shorts', label: 'Create a Short', onclick: () => ov.toast('Creating videos is not available in this app') }, { icon: 'videos', label: 'Upload a video', onclick: () => ov.toast('Uploading is not available in this app') }, { icon: 'live', label: 'Go live', onclick: () => ov.toast('Going live is not available in this app') }]),
+    openUrl: (u) => { try { window.AndroidBridge.openExternal(u); } catch {} },
+  });
+  nav.registerRoot('home', createHome);
+  nav.registerRoot('shorts', createShorts);
+  nav.registerRoot('subs', createSubs);
+  nav.registerRoot('you', createYou);
+  watch.init();
+  window.__app = app; import('./engine.js').then((E) => (window.__E = E));
+  window.__ui = { back: nav.back, openVideoId: (id) => app.openVideoId(id), wantsPip: () => !!(S.settings.pip && app.watchState && app.watchState().mode === 'full' && !E.video.paused) };
+  window.__pip = (on) => root.classList.toggle('pip', on);
+  window.api.onOpenVideo((id) => app.openVideoId(id));
+  nav.start();
+}

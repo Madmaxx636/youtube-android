@@ -1,0 +1,3 @@
+// A registry the screens use to reach each other without importing each other (main.js fills it in):
+// openVideo(v, ctx), openChannel(id), openPlaylist(id), search(q), videoMenu(v), signIn(), openSettings(), ...
+export const app = {};

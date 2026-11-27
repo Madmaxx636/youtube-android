@@ -9,7 +9,11 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.graphics.Color;
+import android.content.pm.ActivityInfo;
 import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.webkit.ConsoleMessage;
@@ -53,6 +57,8 @@ public class MainActivity extends Activity {
     private WebChromeClient.CustomViewCallback customCallback;
     private final ExecutorService net = Executors.newFixedThreadPool(6);
     private VideoEngine engine;
+    private String lastInsets = null;
+    private boolean pipWanted = false;
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     @Override
@@ -97,6 +103,9 @@ public class MainActivity extends Activity {
                 }
                 return loader.shouldInterceptRequest(u);
             }
+
+            @Override
+            public void onPageFinished(WebView view, String url) { if (lastInsets != null) view.evaluateJavascript(lastInsets, null); }
 
             @Override
             public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
@@ -145,8 +154,73 @@ public class MainActivity extends Activity {
         root.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) WebView.setWebContentsDebuggingEnabled(true);
 
+        edgeToEdge();
         web.loadUrl(HOME);
         handleIntent(getIntent(), false);
+    }
+
+    /** Draws behind the system bars (as the official app does) and tells the page how big the bars are, in CSS pixels. */
+    private void edgeToEdge() {
+        if (Build.VERSION.SDK_INT < 30) return;
+        getWindow().setDecorFitsSystemWindows(false);
+        getWindow().setStatusBarColor(Color.TRANSPARENT);
+        getWindow().setNavigationBarColor(Color.TRANSPARENT);
+        if (Build.VERSION.SDK_INT >= 29) { getWindow().setNavigationBarContrastEnforced(false); }
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            android.graphics.Insets b = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            android.graphics.Insets ime = insets.getInsets(WindowInsets.Type.ime());
+            float d = getResources().getDisplayMetrics().density;
+            // with the keyboard open the page shrinks above it instead of the bottom bar's inset
+            int bottom = ime.bottom > 0 ? 0 : b.bottom;
+            root.setPadding(0, 0, 0, ime.bottom);
+            lastInsets = "window.__setInsets&&window.__setInsets(" + (b.top / d) + "," + (b.right / d) + "," + (bottom / d) + "," + (b.left / d) + ")";
+            if (web != null) web.post(() -> web.evaluateJavascript(lastInsets, null));
+            return WindowInsets.CONSUMED;
+        });
+        root.requestApplyInsets();
+    }
+
+    private void bars(String bg, boolean darkIcons) {
+        int c; try { c = Color.parseColor(bg); } catch (Exception e) { return; }
+        web.setBackgroundColor(c); root.setBackgroundColor(c);
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController ic = getWindow().getInsetsController();
+            if (ic != null) {
+                int m = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                ic.setSystemBarsAppearance(darkIcons ? m : 0, m);
+            }
+        } else {
+            getWindow().setStatusBarColor(c); getWindow().setNavigationBarColor(c);
+            View d = getWindow().getDecorView(); int f = d.getSystemUiVisibility();
+            int m = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | (Build.VERSION.SDK_INT >= 26 ? View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0);
+            d.setSystemUiVisibility(darkIcons ? (f | m) : (f & ~m));
+        }
+    }
+
+    private void hideBars(boolean on) {
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController ic = getWindow().getInsetsController();
+            if (ic == null) return;
+            if (on) { ic.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE); ic.hide(WindowInsets.Type.systemBars()); }
+            else ic.show(WindowInsets.Type.systemBars());
+        } else immersive(on);
+    }
+
+    @Override
+    public void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        if (Build.VERSION.SDK_INT < 26 || web == null) return;
+        web.evaluateJavascript("(window.__ui && window.__ui.wantsPip ? window.__ui.wantsPip() : false)", v -> {
+            if ("true".equals(v)) {
+                try { enterPictureInPictureMode(new android.app.PictureInPictureParams.Builder().setAspectRatio(new android.util.Rational(16, 9)).build()); } catch (Exception ignored) { }
+            }
+        });
+    }
+
+    @Override
+    public void onPictureInPictureModeChanged(boolean inPip, android.content.res.Configuration cfg) {
+        super.onPictureInPictureModeChanged(inPip, cfg);
+        if (web != null) web.evaluateJavascript("window.__pip && window.__pip(" + inPip + ")", null);
     }
 
     private void immersive(boolean on) {
@@ -269,6 +343,26 @@ public class MainActivity extends Activity {
                     startActivity(Intent.createChooser(i, "Share the bug report"));
                 } catch (Exception ignored) { }
             });
+        }
+
+        /** The page's colours for the status and navigation bars (dark icons on a light bar). */
+        @JavascriptInterface
+        public void setBars(final String bg, final boolean darkIcons) { runOnUiThread(() -> bars(bg, darkIcons)); }
+
+        /** Hides the system bars while a video is full screen. */
+        @JavascriptInterface
+        public void setImmersive(final boolean on) { runOnUiThread(() -> hideBars(on)); }
+
+        /** "landscape" or "portrait" for a full screen video, "auto" to follow the phone's rotation setting again. */
+        @JavascriptInterface
+        public void setOrientation(final String o) {
+            runOnUiThread(() -> setRequestedOrientation("landscape".equals(o) ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                    : "portrait".equals(o) ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED));
+        }
+
+        @JavascriptInterface
+        public void keepAwake(final boolean on) {
+            runOnUiThread(() -> { if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); });
         }
 
         @JavascriptInterface

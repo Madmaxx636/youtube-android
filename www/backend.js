@@ -812,3 +812,96 @@ export const handlers = {
     return r.ok;
   },
 };
+
+// ---------- typed feeds for the phone interface (home, search, Shorts) ----------
+// Each call returns { items, more }: items are { type: 'video' | 'short' | 'shorts' (a shelf) | 'playlist' | 'channel', ... } in page order,
+// and 'more' is a token to pass back for the next page (or null at the end).
+const pagers = new Map();
+const newPager = (next) => { const tok = crypto.randomBytes(6).toString('hex'); pagers.set(tok, next); capMap(pagers, 60); return tok; };
+function mapNodes(nodes, out = [], depth = 0, seen = new WeakSet()) {
+  if (depth > 5) return out;
+  for (const n of nodes || []) {
+    if (!n || typeof n !== 'object' || seen.has(n)) continue;
+    seen.add(n);
+    const t = n.type;
+    if (['Video', 'CompactVideo', 'GridVideo', 'PlaylistVideo', 'ReelItem', 'ShortsLockupView'].includes(t) || (t === 'LockupView' && n.content_type === 'VIDEO')) {
+      for (const m of collectVideos([n])) out.push({ ...m, type: m.isShort ? 'short' : 'video' });
+    } else if (t === 'ReelShelf' || ((t === 'RichShelf' || t === 'Shelf') && /shorts/i.test(txt(n.title)))) {
+      const items = collectVideos(n.items || n.contents || n.content?.contents || []).map((v) => ({ ...v, isShort: true, type: 'short' }));
+      if (items.length >= 2) out.push({ type: 'shorts', title: txt(n.title) || 'Shorts', items });
+    } else if (['Playlist', 'GridPlaylist'].includes(t) || (t === 'LockupView' && (n.content_type === 'PLAYLIST' || n.content_type === 'STATION'))) {
+      const m = mapPlaylist(n); if (m) out.push({ ...m, type: 'playlist' });
+    } else if (t === 'Channel' || t === 'GridChannel') {
+      const parts = [txt(n.subscriber_count), txt(n.video_count)].filter(Boolean);
+      out.push({ type: 'channel', id: n.id, name: txt(n.author?.name) || txt(n.title), thumb: thumb(n.author?.thumbnails) || thumb(n.thumbnails), handle: parts.find((p) => p.startsWith('@')) || '', subs: parts.find((p) => /subscribers?/i.test(p)) || '', desc: txt(n.description_snippet) });
+    } else {
+      const inner = n.contents || n.items || n.videos || (n.content ? (Array.isArray(n.content) ? n.content : [n.content]) : null);
+      if (Array.isArray(inner)) mapNodes(inner, out, depth + 1, seen);
+    }
+  }
+  return out;
+}
+// Shorts that arrive one after another (a shelf the library flattened) go back into one shelf.
+function groupShorts(items) {
+  const out = []; let run = [];
+  const flush = () => { if (run.length >= 3) out.push({ type: 'shorts', title: 'Shorts', items: run }); else out.push(...run); run = []; };
+  for (const it of items) { if (it.type === 'short') run.push(it); else { flush(); out.push(it); } }
+  flush(); return out;
+}
+const dedupe = (items, seen) => items.filter((x) => { const k = x.type === 'shorts' ? 's:' + (x.items[0]?.id || Math.random()) : x.type + ':' + (x.id || ''); if (seen.has(k)) return false; seen.add(k); return true; });
+const SEARCH_FILTERS = { video: { type: 'video' }, channel: { type: 'channel' }, playlist: { type: 'playlist' }, live: { features: ['live'] }, today: { upload_date: 'today' }, short: { duration: 'short' } };
+function searchPage(res, seen = new Set()) {
+  const items = groupShorts(dedupe(mapNodes(res.results || []), seen));
+  let more = null;
+  if (res.has_continuation) more = newPager(async () => searchPage(await res.getContinuation(), seen));
+  return { items, more };
+}
+const HOME_TOPICS = ['trending today', 'new music videos', 'gaming', 'technology', 'documentary', 'science', 'cooking', 'sports highlights', 'travel vlog', 'movie trailers', 'podcast', 'live now', 'news', 'comedy', 'diy projects', 'art', 'animals', 'cars', 'fitness', 'history'];
+async function anonHome(seeds, from = 0, seen = new Set()) {
+  const i = await innertube();
+  const topics = []; const pool = seeds && seeds.length ? seeds : HOME_TOPICS;
+  for (let n = 0; n < 6; n++) topics.push(pool[(from + n) % pool.length]);
+  const res = await Promise.allSettled(topics.map((t) => i.search(t)));
+  const lists = res.map((r) => (r.status === 'fulfilled' ? mapNodes(r.value.results || []).slice(0, 14) : []));
+  const mixed = [];
+  for (let n = 0; n < 14; n++) for (const l of lists) if (l[n]) mixed.push(l[n]);
+  const items = groupShorts(dedupe(mixed, seen));
+  return { items, more: items.length && from < 60 ? newPager(() => anonHome(seeds, from + 6, seen)) : null };
+}
+async function tvHome(from = '') {
+  const i = await authed();
+  const tiles = await tvPages(i, 'FEwhat_to_watch', 2, from || null);
+  const items = groupShorts(tileVideos(tiles).map((v) => ({ ...v, type: v.isShort ? 'short' : 'video' })));
+  return { items, more: tiles.next ? newPager(() => tvHome(tiles.next)) : null };
+}
+handlers['m:home'] = async (chip, seeds) => {
+  if (chip) return searchPage(await (await innertube()).search(chip, { type: 'video' }));
+  if (acc.read().active) { try { const r = await tvHome(); if (r.items.length >= 8) return r; } catch (e) { dlog('warn', 'home feed:', e); } }
+  return anonHome(seeds);
+};
+handlers['m:search'] = async (q, filter) => searchPage(await (await innertube()).search(String(q), SEARCH_FILTERS[filter] || {}));
+handlers['m:more'] = async (token) => { const next = pagers.get(token); if (!next) throw new Error('That list expired. Pull down to refresh.'); pagers.delete(token); return next(); };
+// Shorts: a first short to start from (given, or found by searching), then YouTube's own "what comes next" list for it.
+handlers['m:shorts'] = async (seed) => {
+  const i = await innertube();
+  let first = seed;
+  if (!first) {
+    const s = mapNodes((await i.search('shorts', { type: 'video', duration: 'short' })).results || []);
+    const sh = s.flatMap((x) => (x.type === 'shorts' ? x.items : [x])).filter((x) => x.id);
+    first = sh[0]?.id;
+    if (!first) throw new Error('No Shorts found.');
+  }
+  const seen = new Set();
+  const info = await i.getShortsVideoInfo(first);
+  const mapEntries = (arr) => dedupe(mapNodes(arr).map((v) => ({ ...v, type: 'short', isShort: true })), seen);
+  const items = mapEntries(info.watch_next_feed || []);
+  if (!items.some((x) => x.id === first)) items.unshift({ type: 'short', id: first, title: info.basic_info?.title || '', channel: info.basic_info?.author || '', channelId: info.basic_info?.channel_id || '', thumb: `https://i.ytimg.com/vi/${first}/oardefault.jpg`, views: '', isShort: true });
+  let given = (info.watch_next_feed || []).length;
+  const pager = () => newPager(async () => {
+    await info.getWatchNextContinuation();
+    const all = info.watch_next_feed || []; const fresh = mapEntries(all.slice(given)); given = all.length;
+    return { items: fresh, more: fresh.length ? pager() : null };
+  });
+  return { items, more: pager() };
+};
+

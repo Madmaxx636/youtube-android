@@ -59,6 +59,7 @@ window.api = {
   authStatus: () => call('auth:status'), authBegin: () => call('auth:begin'), authCancel: () => call('auth:cancel'), authSwitch: (id) => call('auth:switch', id),
   authRemove: (id) => call('auth:remove', id), authChannels: () => call('auth:channels'), authSetChannel: (t, n) => call('auth:setChannel', t, n),
   onAuth: (cb) => on('auth', cb),
+  mHome: (c, s) => call('m:home', c, s), mSearch: (q, f) => call('m:search', q, f), mMore: (t) => call('m:more', t), mShorts: (s) => call('m:shorts', s),
   meSubs: () => call('me:subs'), meSubsMore: (c) => call('me:subs-more', c), meHistory: () => call('me:history'), mePlaylists: () => call('me:playlists'),
   rate: (id, k) => call('me:rate', id, k), subscribe: (c, o) => call('me:subscribe', c, o), postComment: (id, t) => call('me:comment', id, t),
   addToPlaylist: (p, v) => call('me:addToPlaylist', p, v), playlist: (id) => call('yt:playlist', id), subsList: (id) => call('yt:subs-list', id),
@@ -75,17 +76,9 @@ window.api = {
   miniCmd: () => {}, sendState: (s) => { try { B.playerState && B.playerState(JSON.stringify(s)); } catch {} }, onMiniState: () => {},
 };
 
-// The phone's back button: close what is open, leave full screen, or go back; returns false when there is nowhere left to go (the app then goes to the background).
-window.__back = () => {
-  const q = (s) => document.querySelector(s);
-  const ov = q('.ctx-overlay'); if (ov) { ov.click(); return true; }
-  if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return true; }
-  const st = q('#settings'); if (st && !st.hidden) { st.hidden = true; return true; }
-  const back = q('#nav-back'); if (back && !back.disabled) { back.click(); return true; }
-  return false;
-};
+// The phone's back button: the interface closes what is open, or goes back; false means nowhere left to go (the app then goes to the background).
+window.__back = () => (window.__ui ? window.__ui.back() : false);
+window.__openVideo2 = (id) => window.__ui && window.__ui.openVideoId(id);
 
-// Load the app's scripts in order, now that window.api exists.
-for (const src of ['icons.js', 'settings-schema.js', 'app.js']) {
-  await new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Could not load ' + src)); document.body.appendChild(s); });
-}
+const { start } = await import('./ui/main.js');
+start();

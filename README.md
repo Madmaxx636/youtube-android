@@ -1,11 +1,11 @@
 # YouTube for Android
 
-An Android version of the YouTube Desktop app, for phones and tablets. It is the same interface (touch mode on), running in a
-WebView, with the YouTube side done in JavaScript on the device by [youtubei.js](https://github.com/LuanRT/YouTube.js).
+An Android YouTube client for phones and tablets whose interface follows the official app's, running in a WebView, with the
+YouTube side done in JavaScript on the device by [youtubei.js](https://github.com/LuanRT/YouTube.js).
 
 ## How it fits together
 
-- `www/` is the app: the desktop app's pages (`index.html`, `app.js`, `styles.css`, ...), plus
+- `www/` is the app: `index.html` and the interface in `ui/` (`main.js` starts it; `nav.js` pages and tabs; `watch.js` player, mini player and sheets; `engine.js` playback; `screens/` the rest; `styles.css`), plus
   - `backend.js`: the desktop app's main process, ported to run in the page. It looks videos up, searches, reads comments and
     channels, signs in and reports watch history with youtubei.js. Stream addresses come from yt-dlp, which runs on the phone
     (see below) with the same format choices as the desktop app; if yt-dlp is not available, youtubei.js's iOS client is the
