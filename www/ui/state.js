@@ -66,7 +66,7 @@ let barOverride = null;
 export function barColors(override) {
   if (override !== undefined) barOverride = override;
   const bg = barOverride || (S.dark ? '#0f0f0f' : '#ffffff');
-  const dark = barOverride ? true : !S.dark;       // "dark icons" on a light bar
+  const dark = barOverride ? false : !S.dark;      // "dark icons" only on a light bar (the black Shorts bar needs light ones)
   try { window.AndroidBridge?.setBars?.(bg, dark); } catch {}
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', bg);
 }

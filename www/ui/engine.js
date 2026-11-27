@@ -108,9 +108,9 @@ export async function load(id, o = {}) {
   await apply(s, o.start || 0, o.autoplay !== false, my);
 }
 // Looks a video up ahead of opening it (the lookup takes a while on a phone). Quietly does nothing when saving data.
-export function prefetchStream(id) {
+export function prefetchStream(id, quality) {
   if (!id || !setting('prefetchNext') || setting('dataSaver') || setting('powerSaver') || !api().prefetchStream) return;
-  const q = String(setting('quality')); try { api().prefetchStream(id, q === '0' ? 'auto' : q, { data: false, power: false }).catch(() => {}); } catch {}
+  const q = quality || String(setting('quality')); try { api().prefetchStream(id, q === '0' ? 'auto' : q, { data: false, power: false }).catch(() => {}); } catch {}
 }
 export function open(id) { state.id = id; state.segments = []; state.cues = []; histSent = null; lastSave = 0; reconnects.n = 0; }
 export function setSpeed(s) { state.speed = s; video.playbackRate = s; if (setting('rememberSpeed')) import('./state.js').then((m) => m.setSetting('speed', s)); }

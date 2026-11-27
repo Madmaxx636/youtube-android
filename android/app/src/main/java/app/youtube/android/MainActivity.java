@@ -146,6 +146,11 @@ public class MainActivity extends Activity {
             }
 
             @Override
+            public android.graphics.Bitmap getDefaultVideoPoster() {   // not the grey oval with a play button the WebView paints while a video loads
+                return android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888);
+            }
+
+            @Override
             public boolean onConsoleMessage(ConsoleMessage m) {
                 android.util.Log.d("YT", m.message() + " (" + m.sourceId() + ":" + m.lineNumber() + ")");
                 return true;

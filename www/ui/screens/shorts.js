@@ -45,6 +45,7 @@ function activate(i, force) {
   const s = items[i], el = list.children[i]; if (!s || !el) return;
   const v = E.video; v.pause(); el.querySelector('.vslot').appendChild(v); v.loop = true; v.muted = false; v.classList.add('sv');
   E.open(s.id); E.load(s.id, { quality: '720' });
+  for (const nx of [items[i + 1], items[i + 2]]) if (nx) E.prefetchStream(nx.id, '720');   // the next ones are looked up while this one plays
   const bar = el.querySelector('.sbar i'); v.ontimeupdate = () => { if (v.duration) bar.style.width = (v.currentTime / v.duration * 100) + '%'; };
   if (i >= items.length - 3 && more && !loading) { loading = true; api().mMore(more).then((r) => { const n = items.length; items.push(...r.items); more = r.items.length ? r.more : null; draw(n); }).catch(() => (more = null)).finally(() => (loading = false)); }
 }
