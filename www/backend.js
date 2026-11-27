@@ -321,7 +321,11 @@ function videoInfo(id) {
   if (hit && Date.now() - hit.at < 10 * 60 * 1000) return hit.p;
   const p = (async () => {
     const i = await innertube();
-    const info = await i.getInfo(id);
+    let info;
+    for (let n = 0; ; n++) {   // the library now and then trips on a half-ready session or an odd answer; asking again works
+      try { info = await i.getInfo(id); break; }
+      catch (e) { if (n >= 2) throw e; console.log('[t] video details failed (' + String(e && e.message || e).slice(0, 80) + '), asking again'); await new Promise((r) => setTimeout(r, 500 * (n + 1))); }
+    }
     const b = info.basic_info;
     const related = collectVideos(info.watch_next_feed || []);
     relInfos.set(id, info); if (relInfos.size > 8) relInfos.delete(relInfos.keys().next().value);

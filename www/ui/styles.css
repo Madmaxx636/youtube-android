@@ -31,6 +31,7 @@ h1,h2,h3,p{margin:0}
 .scroll{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain;padding-bottom:calc(var(--nav) + var(--sab) + var(--mini) + 16px)}
 .hdr{position:sticky;top:0;z-index:6;background:var(--bg);padding-top:var(--sat);transition:transform .22s cubic-bezier(.2,0,0,1)}
 .hdr.off{transform:translateY(-100%)}
+.scroll.hoff .tabs{top:var(--sat)}
 .bar{display:flex;align-items:center;height:var(--top);padding:0 0 0 12px}
 .logo{display:flex;align-items:center;gap:4px;height:48px}
 .logo .wm{font:700 20px/20px var(--f);letter-spacing:-1.3px;color:var(--text)}
@@ -266,7 +267,7 @@ a.lk{color:var(--blue)}
 .banner{width:100%;aspect-ratio:6.2/1;object-fit:cover;background:var(--skel)}
 .ch-row{display:flex;gap:16px;align-items:center;padding:16px}.ch-t h1{font:700 20px/28px var(--f)}.ch-desc{display:flex;align-items:center;width:100%;padding:0 16px 8px;gap:8px;color:var(--text2);font:400 12px/18px var(--f);text-align:left}.ch-desc span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ch-desc .ic{width:16px;height:16px}
 .ch-sub{padding:4px 16px 12px}.ch-sub .pill{width:100%}
-.tabs{display:flex;overflow-x:auto;border-bottom:1px solid var(--line);scrollbar-width:none;position:sticky;top:calc(var(--sat) + 48px);background:var(--bg);z-index:4}.tabs::-webkit-scrollbar{display:none}
+.tabs{display:flex;overflow-x:auto;border-bottom:1px solid var(--line);scrollbar-width:none;position:sticky;top:calc(var(--sat) + 48px);transition:top .22s cubic-bezier(.2,0,0,1);background:var(--bg);z-index:4}.tabs::-webkit-scrollbar{display:none}
 .tabs button{flex:none;padding:0 16px;height:48px;font:500 14px/48px var(--f);color:var(--text2);border-bottom:2px solid transparent}.tabs button.on{color:var(--text);border-bottom-color:var(--text)}
 .feed.grid2{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;padding:8px 12px}.feed.grid2 .vc{margin:0}.feed.grid2 .th{aspect-ratio:9/16;border-radius:12px}.feed.grid2 .info{padding:8px 0 0}.feed.grid2 .av{display:none}
 .about{padding:16px}.about h3{font:700 16px/24px var(--f);margin:8px 0}.dtext{white-space:pre-wrap;user-select:text;margin-bottom:12px}.meta.big{font-size:14px;line-height:28px;white-space:normal}

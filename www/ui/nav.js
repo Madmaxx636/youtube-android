@@ -43,9 +43,9 @@ function autoHide(sc, hdr) {
   let last = 0, acc = 0;
   sc.addEventListener('scroll', () => {
     const y = sc.scrollTop, d = y - last; last = y;
-    if (y <= 4) { hdr.classList.remove('off'); acc = 0; return; }
+    if (y <= 4) { hdr.classList.remove('off'); sc.classList.remove('hoff'); acc = 0; return; }
     acc = (d > 0) === (acc > 0) ? acc + d : d;
-    if (acc > 14 && y > hdr.offsetHeight) hdr.classList.add('off'); else if (acc < -10) hdr.classList.remove('off');
+    if (acc > 14 && y > hdr.offsetHeight) { hdr.classList.add('off'); sc.classList.add('hoff'); } else if (acc < -10) { hdr.classList.remove('off'); sc.classList.remove('hoff'); }
   }, { passive: true });
 }
 function pullToRefresh(sc, run) {
