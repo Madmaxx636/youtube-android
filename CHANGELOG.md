@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 (in progress)
+## 0.2.0
 
 The whole interface is new: it now follows the official YouTube app for Android, on phones and on tablets. The YouTube side (backend, video engine, sign-in) is unchanged; the desktop app's pages are gone.
 
