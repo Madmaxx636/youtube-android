@@ -403,15 +403,14 @@ public class MainActivity extends Activity {
             long total = -1;
             try { String clen = u.getQueryParameter("clen"); if (clen != null) total = Long.parseLong(clen); } catch (NumberFormatException ignored) { }
             // Addresses from the signed-in TV lookup are marked yt_ua=tv: they are fetched with the TV app's user agent, and the mark is not sent on.
-            final String mark = u.getQueryParameter("yt_ua");
-            final boolean tv = "tv".equals(mark), ios = "ios".equals(mark), vr = "vr".equals(mark);
+            final boolean tv = "tv".equals(u.getQueryParameter("yt_ua"));
             String target = u.toString();
-            if (tv || ios || vr) {
+            if (tv) {
                 Uri.Builder nb = u.buildUpon().clearQuery();
                 for (String name : u.getQueryParameterNames()) { if (!name.equals("yt_ua")) for (String val : u.getQueryParameters(name)) nb.appendQueryParameter(name, val); }
                 target = nb.build().toString();
             }
-            final String ua = vr ? "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip" : ios ? "com.google.ios.youtube/20.11.6 (iPhone10,4; U; CPU iOS 16_7_7 like Mac OS X)" : tv ? "Mozilla/5.0 (DirectFB; Linux x86_64) Cobalt/4.13031-qa (unlike Gecko) Starboard/1" : (request.getRequestHeaders().containsKey("User-Agent") ? request.getRequestHeaders().get("User-Agent") : "Mozilla/5.0");
+            final String ua = tv ? "Mozilla/5.0 (DirectFB; Linux x86_64) Cobalt/4.13031-qa (unlike Gecko) Starboard/1" : (request.getRequestHeaders().containsKey("User-Agent") ? request.getRequestHeaders().get("User-Agent") : "Mozilla/5.0");
             final String url = target;
             long last0 = start + MEDIA_CHUNK - 1;
             if (end >= 0) last0 = Math.min(last0, end);
