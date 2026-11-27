@@ -112,7 +112,7 @@ export function exitFs() {
   wp.querySelector('.fsb').replaceChildren(ic('fullscreen')); drawTitle();
 }
 function onResize() {
-  if (!el) return;
+  if (!el || window.__inPip || Date.now() - (window.__pipEnd || 0) < 1000) return;   // the small floating window is not a landscape phone
   if (mode === 'full' && !S.wide) { if (S.land && !fs) enterFs(); else if (!S.land && fs) exitFs(); }
 }
 
@@ -379,3 +379,5 @@ function commentView(c, level = 0) {
   const replyBox = () => { const i = h('input', { placeholder: 'Add a reply…', type: 'text' }); i.addEventListener('keydown', async (e) => { if (e.key === 'Enter' && i.value.trim()) { try { await window.api.commentReply(c.id, i.value.trim()); toast('Reply posted'); i.remove(); } catch (er) { toast(er.message); } } }); row.querySelector('.cm-b').appendChild(i); i.focus(); };
   return row;
 }
+
+addEventListener('pipchange', () => setTimeout(onResize, 1100));

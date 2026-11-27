@@ -41,7 +41,7 @@ export async function start() {
   const pipTell = () => { const w = window.__ui.wantsPip(); if (w !== pipSent) { pipSent = w; try { window.AndroidBridge && AndroidBridge.setPip && AndroidBridge.setPip(w); } catch {} } };
   for (const ev of ['play', 'pause', 'ended', 'emptied']) E.video.addEventListener(ev, pipTell);
   setInterval(pipTell, 1000);
-  window.__pip = (on) => root.classList.toggle('pip', on);
+  window.__pip = (on) => { window.__inPip = !!on; if (!on) window.__pipEnd = Date.now(); root.classList.toggle('pip', on); dispatchEvent(new Event('pipchange')); };
   window.api.onOpenVideo((id) => app.openVideoId(id));
   nav.start();
 }
