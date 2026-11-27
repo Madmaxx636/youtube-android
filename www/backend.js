@@ -355,7 +355,16 @@ function videoInfo(id) {
       })(),
     };
     // Captions come with the details, so no second yt-dlp run is needed just to list them.
-    const tracks = (info.captions?.caption_tracks || []).filter((t) => t.base_url && t.language_code);
+    let tracks = (info.captions?.caption_tracks || []).filter((t) => t.base_url && t.language_code);
+    if (!tracks.length) {   // the web answer often leaves the caption list out; the app clients still give it
+      for (const client of ['IOS', 'ANDROID', 'TV_EMBEDDED']) {
+        try {
+          const alt = await i.getBasicInfo(id, { client });
+          tracks = (alt.captions?.caption_tracks || []).filter((t) => t.base_url && t.language_code);
+          if (tracks.length) { console.log('[t] captions found through the ' + client + ' client (' + tracks.length + ')'); break; }
+        } catch {}
+      }
+    }
     captionUrls.set(id, tracks.map((t) => ({ lang: t.language_code, auto: t.kind === 'asr', url: t.base_url })));
     capMap(captionUrls, 60);
     r.captionTracks = tracks.map((t) => ({ lang: t.language_code, name: String(t.name?.text || t.language_code).replace(/\s*\(auto-generated\)/i, ' (auto)'), auto: t.kind === 'asr' }));
