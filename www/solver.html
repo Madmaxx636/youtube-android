@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'">
+<title></title>
+<script>
+// Runs the function that YouTube's player script defines for unscrambling stream addresses. This page is loaded in a sandboxed frame
+// (no access to the app, an empty origin, no network), and gets its code by message only.
+try { window.AndroidBridge = undefined; } catch (e) {}
+addEventListener('message', async (e) => {
+  const m = e.data || {};
+  try { const v = await (0, eval)(m.code); e.source.postMessage({ id: m.id, ok: true, value: v }, '*'); }
+  catch (err) { e.source.postMessage({ id: m.id, ok: false, err: String(err && err.message || err) }, '*'); }
+});
+</script>

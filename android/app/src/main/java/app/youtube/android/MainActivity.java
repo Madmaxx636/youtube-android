@@ -58,6 +58,7 @@ public class MainActivity extends Activity {
     private final ExecutorService net = Executors.newFixedThreadPool(6);
     private VideoEngine engine;
     private String lastInsets = null;
+    private String insetValues = "0,0,0,0";
     private boolean pipWanted = false;
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
@@ -173,6 +174,7 @@ public class MainActivity extends Activity {
             // with the keyboard open the page shrinks above it instead of the bottom bar's inset
             int bottom = ime.bottom > 0 ? 0 : b.bottom;
             root.setPadding(0, 0, 0, ime.bottom);
+            insetValues = (b.top / d) + "," + (b.right / d) + "," + (bottom / d) + "," + (b.left / d);
             lastInsets = "window.__setInsets&&window.__setInsets(" + (b.top / d) + "," + (b.right / d) + "," + (bottom / d) + "," + (b.left / d) + ")";
             if (web != null) web.post(() -> web.evaluateJavascript(lastInsets, null));
             return WindowInsets.CONSUMED;
@@ -346,6 +348,10 @@ public class MainActivity extends Activity {
         }
 
         /** The page's colours for the status and navigation bars (dark icons on a light bar). */
+        /** The system bar sizes in CSS pixels (top,right,bottom,left), for a page that starts after they were measured. */
+        @JavascriptInterface
+        public String insets() { return insetValues; }
+
         @JavascriptInterface
         public void setBars(final String bg, final boolean darkIcons) { runOnUiThread(() -> bars(bg, darkIcons)); }
 
@@ -400,11 +406,19 @@ public class MainActivity extends Activity {
             long last = start + MEDIA_CHUNK - 1;
             if (end >= 0) last = Math.min(last, end);
             if (total > 0) last = Math.min(last, total - 1);
-            c = (HttpURLConnection) new URL(u.toString()).openConnection();
+            // Addresses from the signed-in TV lookup are marked yt_ua=tv: they are fetched with the TV app's user agent, and the mark is not sent on.
+            boolean tv = "tv".equals(u.getQueryParameter("yt_ua"));
+            String target = u.toString();
+            if (tv) {
+                Uri.Builder nb = u.buildUpon().clearQuery();
+                for (String name : u.getQueryParameterNames()) { if (!name.equals("yt_ua")) for (String val : u.getQueryParameters(name)) nb.appendQueryParameter(name, val); }
+                target = nb.build().toString();
+            }
+            c = (HttpURLConnection) new URL(target).openConnection();
             c.setConnectTimeout(20000);
             c.setReadTimeout(40000);
             c.setRequestProperty("Range", "bytes=" + start + "-" + last);
-            c.setRequestProperty("User-Agent", request.getRequestHeaders().containsKey("User-Agent") ? request.getRequestHeaders().get("User-Agent") : "Mozilla/5.0");
+            c.setRequestProperty("User-Agent", tv ? "Mozilla/5.0 (DirectFB; Linux x86_64) Cobalt/4.13031-qa (unlike Gecko) Starboard/1" : (request.getRequestHeaders().containsKey("User-Agent") ? request.getRequestHeaders().get("User-Agent") : "Mozilla/5.0"));
             int code = c.getResponseCode();
             if (code != 206 && code != 200) { c.disconnect(); return null; }   // let the page see the real failure
             String cr = c.getHeaderField("Content-Range");

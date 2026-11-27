@@ -38,6 +38,7 @@ function general() {
     const theme = row({ icon: 'dark', title: 'Appearance', sub: { auto: 'Device theme', dark: 'Dark theme', light: 'Light theme' }[setting('theme')], onclick: async () => { const v = await pick({ title: 'Appearance', value: setting('theme'), options: [['auto', 'Device theme'], ['dark', 'Dark theme'], ['light', 'Light theme']] }); if (v) { await setSetting('theme', v); theme.querySelector('small').textContent = { auto: 'Device theme', dark: 'Dark theme', light: 'Light theme' }[v]; } } });
     b.append(theme, row({ icon: 'shorts', title: 'Hide Shorts', sub: 'Remove Shorts shelves from your feeds', toggle: { key: 'hideShorts' } }),
       row({ icon: 'play', title: 'End screen suggestions', sub: 'Show "Up next" with a countdown when a video ends', toggle: { key: 'endScreen' } }),
+      row({ icon: 'lock', title: 'Use my sign-in when lookups fail', sub: 'If YouTube turns the video engine away, ask as a TV app with your account', toggle: { key: 'signinFallback' } }),
       row({ icon: 'download', title: 'Prepare the next video', sub: 'Look the next video up while one is playing', toggle: { key: 'prefetchNext' } }));
   });
 }

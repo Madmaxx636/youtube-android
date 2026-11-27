@@ -1,7 +1,7 @@
 // Backend for the Android app. It runs inside the page (the Android shell has no Node), talks to YouTube with youtubei.js,
 // and sends every network request through the native bridge so the browser's cross-origin rules do not get in the way.
 // Most of the code below is the desktop app's main process, kept as close to it as possible.
-import { Innertube, Constants, Utils } from './lib/youtubei.js';
+import { Innertube, Constants, Utils, Platform, Player } from './lib/youtubei.js';
 
 // The library logs the whole page objects it cannot read, and a browser keeps those alive for its console, which used up the page's memory.
 try { Utils.Log.setLevel(Utils.Log.Level.NONE); } catch {}
@@ -905,3 +905,123 @@ handlers['m:shorts'] = async (seed) => {
   return { items, more: pager() };
 };
 
+
+// ---------- stream addresses with your sign-in (SmartTube's way): the fallback for when yt-dlp is turned away or fails ----------
+// Asks YouTube as an older TV app, signed in with the account's own login, then unscrambles the addresses with the function from the
+// player script. That function runs in a sandboxed frame (solver.html: no access to the app, no network), never in the app's own page.
+// (The desktop app can also carry a BotGuard token for the stricter cases; that needs a page under youtube.com's name, so not here.)
+const COBALT_OLD_UA = 'Mozilla/5.0 (DirectFB; Linux x86_64) Cobalt/4.13031-qa (unlike Gecko) Starboard/1';
+const TV_PAGE_UA = 'Mozilla/5.0 (Linux armeabi-v7a; Android 7.1.2; Fire OS 6.0) Cobalt/22.lts.3.306369-gold (unlike Gecko) v8/8.8.278.8-jit gles Starboard/13, Amazon_ATV_mediatek8695_2019/NS6294 (Amazon, AFTMM, Wireless) com.amazon.firetv.youtube/22.3.r2.v66.0';
+const tvState = { env: null, player: null, playerAt: 0, last: null };
+let solverFrame = null, solverReady = null, solverSeq = 0;
+const solverCalls = new Map();
+window.addEventListener('message', (e) => {
+  if (!solverFrame || e.source !== solverFrame.contentWindow) return;
+  const m = e.data || {}, p = solverCalls.get(m.id); if (!p) return;
+  solverCalls.delete(m.id); if (m.ok) p.res(m.value); else p.rej(new Error(m.err));
+});
+function solverPage() {
+  if (!solverReady) solverReady = new Promise((res, rej) => {
+    const f = document.createElement('iframe'); f.setAttribute('sandbox', 'allow-scripts'); f.style.display = 'none'; f.src = 'solver.html';
+    f.onload = () => res(f); f.onerror = () => rej(new Error('The solver page did not load.')); document.body.appendChild(f); solverFrame = f;
+  });
+  return solverReady;
+}
+async function evalSandbox(code, ms = 15000) {
+  const f = await solverPage();
+  return new Promise((res, rej) => {
+    const id = ++solverSeq; solverCalls.set(id, { res, rej });
+    setTimeout(() => { if (solverCalls.delete(id)) rej(new Error('The script took too long.')); }, ms);
+    f.contentWindow.postMessage({ id, code }, '*');
+  });
+}
+async function tvPlayer() {
+  if (tvState.player && Date.now() - tvState.playerAt < 3 * 3600e3) return tvState.player;
+  Platform.shim.eval = async (data) => evalSandbox(`(function () {\n${data.output}\n})()`);
+  tvState.player = await Player.create(undefined, nativeFetch);
+  tvState.playerAt = Date.now();
+  return tvState.player;
+}
+async function tvEnv() {
+  if (tvState.env && Date.now() - tvState.env.at < 20 * 60e3) return tvState.env;
+  const page = await (await nativeFetch('https://www.youtube.com/tv', { headers: { 'User-Agent': TV_PAGE_UA } })).text();
+  const pickRe = (re) => { const m = re.exec(page); return m ? m[1] : null; };
+  let visitorData = (pickRe(/"visitorData":"(.*?)"/) || '').replace(/\\u003d/gi, '=').replace(/\\u0026/gi, '&');
+  // some answers are a bare shell without it; the visitor id the library made for this session works as well
+  if (!visitorData) visitorData = (await innertube()).session.context.client.visitorData || '';
+  if (!visitorData) throw new Error('No visitor data for the TV request.');
+  return (tvState.env = { at: Date.now(), visitorData });
+}
+const codecOf = (f) => { const m = /codecs="([^"]+)"/.exec(f.mimeType || ''); return m ? m[1] : ''; };
+function pickTvFormats(sd, quality, c, perf = {}) {
+  const ok = (f) => !!(f.url || f.signatureCipher || f.cipher);
+  const adaptive = (sd.adaptiveFormats || []).filter(ok), combined = (sd.formats || []).filter(ok);
+  const bps = (f) => f.averageBitrate || f.bitrate || 0;
+  let audios = adaptive.filter((f) => /^audio\//.test(f.mimeType || ''));
+  const original = audios.filter((f) => !f.audioTrack || f.audioTrack.audioIsDefault);
+  const lang = /^[a-z]{2,3}(-[A-Za-z0-9]+)?$/.test(c.audioLang || '') ? c.audioLang : '';
+  if (lang) { const l = audios.filter((f) => (f.audioTrack?.id || '').startsWith(lang)); if (l.length) audios = l; else if (original.length) audios = original; } else if (original.length) audios = original;
+  const ac = c.audioCodec === 'aac' ? /mp4a/ : c.audioCodec === 'opus' ? /opus/ : null;
+  if (ac) { const a = audios.filter((f) => ac.test(codecOf(f))); if (a.length) audios = a; }
+  const abr = perf.data ? Math.min(num(c.maxAudioBitrate) || 999, 96) : num(c.maxAudioBitrate);
+  if (abr && abr < 999) { const a = audios.filter((f) => bps(f) / 1000 <= abr); if (a.length) audios = a; }
+  const stereo = audios.filter((f) => !f.audioChannels || f.audioChannels <= 2); if (stereo.length) audios = stereo;
+  const audio = audios.slice().sort((a, b) => bps(b) - bps(a))[0] || null;
+  if (quality === 'audio') return audio ? { audio } : null;
+  let cap = quality === 'best' || quality === 'auto' ? 0 : num(quality);
+  const lim = Math.min(perf.data ? num(c.dataSaverRes) || 480 : Infinity, perf.power ? num(c.powerRes) || 720 : Infinity);
+  if (Number.isFinite(lim)) cap = cap ? Math.min(cap, lim) : lim;
+  let vids = adaptive.filter((f) => /^video\//.test(f.mimeType || ''));
+  if (cap) { const v = vids.filter((f) => (f.height || 0) <= cap); if (v.length) vids = v; }
+  if (num(c.fps)) { const v = vids.filter((f) => (f.fps || 30) <= num(c.fps)); if (v.length) vids = v; }
+  const want = c.codec === 'auto' ? (cap && cap <= 1080 ? /avc1/ : null) : c.codec === 'avc1' ? /avc1/ : c.codec === 'vp9' ? /vp0?9/ : c.codec === 'av01' ? /av01/ : null;
+  if (want) { const v = vids.filter((f) => want.test(codecOf(f))); if (v.length) vids = v; }
+  const video = vids.slice().sort((a, b) => (b.height || 0) - (a.height || 0) || (b.fps || 0) - (a.fps || 0) || bps(b) - bps(a))[0] || null;
+  if (video && audio) return { video, audio };
+  let comb = combined.slice(); if (cap) { const v = comb.filter((f) => (f.height || 0) <= cap); if (v.length) comb = v; }
+  const one = comb.sort((a, b) => (b.height || 0) - (a.height || 0))[0];
+  return one ? { video: one, audio: null } : null;
+}
+async function tvStreams(id, quality, perf) {
+  const t0 = Date.now(), c = cfg2();
+  const i = await authed();
+  const [player, env] = await Promise.all([tvPlayer(), tvEnv()]);
+  const oauth = i.session.oauth;
+  if (oauth.shouldRefreshToken()) await oauth.refreshAccessToken();
+  const cpn = crypto.randomBytes(12).toString('base64url').slice(0, 16), page = i.session.context?.user?.onBehalfOfUser;
+  const body = {
+    context: { client: { clientName: 'TVHTML5', clientVersion: '5.20260901', clientScreen: 'WATCH', userAgent: COBALT_OLD_UA, acceptLanguage: 'en', acceptRegion: 'US', utcOffsetMinutes: '0', visitorData: env.visitorData }, user: { enableSafetyMode: false, lockedSafetyMode: false } },
+    playbackContext: { contentPlaybackContext: { html5Preference: 'HTML5_PREF_WANTS', lactMilliseconds: 60000, isInlinePlaybackNoAd: true, signatureTimestamp: player.signature_timestamp }, devicePlaybackCapabilities: { supportsVp9Encoding: true, supportXhr: false } },
+    racyCheckOk: true, contentCheckOk: true, videoId: id, cpn,
+  };
+  const headers = { 'Content-Type': 'application/json', 'User-Agent': COBALT_OLD_UA, 'X-Goog-Visitor-Id': env.visitorData, 'X-Youtube-Client-Name': '7', 'X-Youtube-Client-Version': '5.20260901', Authorization: `Bearer ${oauth.oauth2_tokens.access_token}`, Origin: 'https://www.youtube.com', Referer: 'https://www.youtube.com/tv' };
+  if (page) headers['X-Goog-PageId'] = page;
+  const r = await nativeFetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', { method: 'POST', headers, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error('The TV player request answered ' + r.status);
+  const json = await r.json(), ps = json.playabilityStatus || {};
+  if (ps.status !== 'OK') throw new Error(`${ps.status || '?'}${ps.reason ? ' (' + ps.reason + ')' : ''}`);
+  const sd = json.streamingData;
+  if (!sd || ![...(sd.adaptiveFormats || []), ...(sd.formats || [])].some((f) => f.url || f.signatureCipher || f.cipher)) throw new Error('no stream addresses (server-side streaming only)');
+  const pick = pickTvFormats(sd, quality || c.quality || 'auto', c, perf || {});
+  if (!pick) throw new Error('no usable stream');
+  const cache = new Map();
+  // the shell fetches these addresses with the same user agent the request was made with (the "yt_ua" mark is removed there)
+  const solve = async (f) => { const u = new URL(await player.decipher(f.url, f.signatureCipher, f.cipher, cache)); u.searchParams.set('yt_ua', 'tv'); return u.toString(); };
+  const v = { video: pick.video ? await solve(pick.video) : null, audio: pick.audio ? await solve(pick.audio) : null, via: 'signin' };
+  tvState.last = { at: Date.now(), id, ok: true, ms: Date.now() - t0, video: pick.video ? `${pick.video.height || '?'}p ${codecOf(pick.video).split('.')[0]}` : null };
+  dlog('info', `sign-in stream for ${id}: ${tvState.last.video || 'audio'} in ${tvState.last.ms} ms`);
+  return v;
+}
+const baseStream = handlers['yt:stream'];
+handlers['yt:stream'] = async (id, quality, forceProxy, safe, perf) => {
+  checkId(id);
+  const q = quality || cfg().quality || 'auto', key = id + '|' + q, hit = resolveCache2.get(key);
+  if (hit && Date.now() - hit.at < 20 * 60 * 1000) return hit.v;
+  let v = null;
+  if (engineReady()) { try { v = await ytdlpStreams(id, q, perf); } catch (e) { dlog('warn', 'yt-dlp:', e); } }
+  if (!v && acc.read().active && cfg().signinFallback !== false) { try { v = await tvStreams(id, q, perf); } catch (e) { tvState.last = { at: Date.now(), id, ok: false, err: String(e.message || e) }; dlog('warn', 'sign-in lookup:', e); } }
+  if (!v) v = await pickStreams(id, q);
+  resolveCache2.set(key, { v, at: Date.now() }); capMap(resolveCache2, 20);
+  return v;
+};
+if (/test/.test((window.AndroidBridge && AndroidBridge.version && AndroidBridge.version()) || '')) window.__tv = { tvPlayer, evalSandbox, tvEnv };   // test rig only

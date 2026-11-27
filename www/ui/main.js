@@ -16,7 +16,10 @@ export async function start() {
   const root = document.getElementById('app');
   await loadState(); applyTheme(); measure();
   window.addEventListener('resize', measure);
+  // focusing a text box must not slide the fixed layout up: keep the frame itself from scrolling
+  for (const el of [root, document.body, document.documentElement, document.getElementById('pages')]) el && el.addEventListener('scroll', () => { if (el.scrollTop) el.scrollTop = 0; }, { passive: true });
   nav.mount(root);
+  for (const el of [root, document.getElementById('pages')]) el.addEventListener('scroll', () => { if (el.scrollTop) el.scrollTop = 0; }, { passive: true });
   Object.assign(app, {
     toast: ov.toast, goHome: () => nav.switchTab('home'), back: nav.back,
     signIn, accountMenu, bugReport, openSettings, closeWatch: watch.close, goShorts: () => nav.switchTab('shorts'),

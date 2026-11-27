@@ -60,6 +60,12 @@ video.addEventListener('ratechange', () => syncAudio(false));
 video.addEventListener('volumechange', () => syncAudio(false));
 setInterval(() => { if (audioActive && audioGo && !video.paused && !video.seeking) syncAudio(false); }, 500);
 const wd = { v: 0, a: 0, stall: 0 };
+let vStall = { t: -1, n: 0 };
+setInterval(() => {   // the picture itself stuck while the sound goes on (a stream that stopped answering): look the video up again
+  if (!state.id || video.paused || video.ended || video.seeking || !video.currentSrc) { vStall.n = 0; return; }
+  if (Math.abs(video.currentTime - vStall.t) < 0.05) { if (++vStall.n >= 8) { vStall.n = 0; log('picture stalled for 8 s'); reconnect('picture stalled'); } } else vStall.n = 0;
+  vStall.t = video.currentTime;
+}, 1000);
 setInterval(() => {
   if (!state.id) return;
   const playing = !video.paused && !video.ended && !video.seeking && video.readyState >= 3;

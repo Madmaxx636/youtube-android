@@ -12,7 +12,7 @@ export function openSearch(initial = '') {
   const input = h('input', { type: 'text', placeholder: 'Search YouTube', value: initial, enterkeyhint: 'search', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'true' });
   const clear = h('button.ib.sm', { 'aria-label': 'Clear', onclick: () => { input.value = ''; input.focus(); draw(); } }, ic('close'));
   const mic = h('button.ib.mic', { 'aria-label': 'Voice search', onclick: () => app.toast('Voice search is not available') }, ic('mic'));
-  const p = page({ tab: undefined, cls: 'search', hdr: h('div.bar.sbar', h('button.ib', { 'aria-label': 'Back', onclick: () => pop() }, ic('back')), h('div.sfield', input, clear), mic), autoHide: false });
+  const p = page({ tab: undefined, cls: 'search', hdr: h('div.bar.sbr', h('button.ib', { 'aria-label': 'Back', onclick: () => pop() }, ic('back')), h('div.sfield', input, clear), mic), autoHide: false });
   const list = h('div.sug'); p.body.appendChild(list);
   const go = (q) => { q = q.trim(); if (!q) return; searches.add(q); showResults(q, true); };
   const row = (text, kind, q) => h('div.srow', { onclick: () => go(text) }, ic(kind === 'recent' ? 'history' : 'search'), h('span', text),
@@ -35,7 +35,7 @@ export function showResults(q, replaceSearchPage) {
   let filter = '';
   const label = h('span', q);
   const p = page({ tab: undefined, cls: 'results', hdr: null, autoHide: true });
-  const hdr = h('header.hdr', h('div.bar.sbar', h('button.ib', { 'aria-label': 'Back', onclick: () => pop() }, ic('back')), h('div.sfield.res', { onclick: () => openSearch(q) }, label), h('button.ib', { 'aria-label': 'Voice search', onclick: () => app.toast('Voice search is not available') }, ic('mic')),
+  const hdr = h('header.hdr', h('div.bar.sbr', h('button.ib', { 'aria-label': 'Back', onclick: () => pop() }, ic('back')), h('div.sfield.res', { onclick: () => openSearch(q) }, label), h('button.ib', { 'aria-label': 'Voice search', onclick: () => app.toast('Voice search is not available') }, ic('mic')),
     h('button.ib', { 'aria-label': 'More options', onclick: () => menu([{ icon: 'tune', label: 'Search filters', onclick: () => {} }, { icon: 'cast', label: 'Cast', onclick: () => app.toast('No Cast devices found') }]) }, ic('more'))),
     chips(FILTERS.map((f) => f[0]), 'All', (c) => { filter = FILTERS.find((f) => f[0] === c)[1]; feed.reset(); p.scroller.scrollTop = 0; }));
   p.scroller.insertBefore(hdr, p.body); p.hdr = hdr;
