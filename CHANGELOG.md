@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- The channel page's tab bar now moves up under the status bar when the top bar slides away (it left a gap with content showing through).
+- Video details are asked for again (up to twice) when the library trips on one, which showed "Cannot read properties of undefined" in the player now and then.
+- A video that cannot load no longer shows the big play button over the Retry button; the "Video engine" row in About lines up with the others.
+
 ## 0.2.0
 
 The whole interface is new: it now follows the official YouTube app for Android, on phones and on tablets. The YouTube side (backend, video engine, sign-in) is unchanged; the desktop app's pages are gone.
