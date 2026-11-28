@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.4
 
 - Playlists: the watch page shows a "playlist" box (title, "3 / 56", what plays next) that opens the whole list with the current video marked; tap any video to jump to it. The Previous button now goes to the previous video in the playlist (it only restarted the video before). "Play all" and "Shuffle" keep the playlist's name.
 - The comment count no longer shows "N/A" when YouTube gives none.
