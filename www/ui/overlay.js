@@ -44,7 +44,7 @@ export function menu(items, opts = {}) {
   const rows = items.filter(Boolean).map((it) => it.divider ? h('hr') : h('button.row' + (it.danger ? '.danger' : ''), {
     disabled: it.disabled, onclick: () => { s.close(); if (it.onclick) setTimeout(it.onclick, 30); },
   }, it.icon ? ic(it.icon) : h('span.ic-gap'), h('span.lbl', it.label, it.sub && h('small', it.sub)), it.trailing));
-  const s = sheet({ title: opts.title, body: h('div.menu', rows), cls: opts.cls });
+  const s = sheet({ title: opts.title, body: h('div.menu', rows), cls: opts.cls, onClose: opts.onClose });
   return s;
 }
 // Pick one of several values: resolves with the value, or null when dismissed.

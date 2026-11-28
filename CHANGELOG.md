@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Search: a long press on a recent search now offers to remove it (like the official app); there was no way to delete one.
+- The mini player sat in the middle of the screen over the search list while the keyboard was open; it now rests just above the keyboard.
+- Checked on the phone: the comments sheet (Top and Newest, replies, loading more as you scroll).
+
 ## 0.2.5
 
 - The read-ahead follows Data saver (20 seconds ahead) and Battery saver (60 seconds), so closing a video early does not waste minutes of downloaded video; normally it stays at 180 seconds.

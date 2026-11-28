@@ -15,8 +15,21 @@ export function openSearch(initial = '') {
   const p = page({ tab: undefined, cls: 'search', hdr: h('div.bar.sbr', h('button.ib', { 'aria-label': 'Back', onclick: () => pop() }, ic('back')), h('div.sfield', input, clear), mic), autoHide: false });
   const list = h('div.sug'); p.body.appendChild(list);
   const go = (q) => { q = q.trim(); if (!q) return; searches.add(q); showResults(q, true); };
-  const row = (text, kind, q) => h('div.srow', { onclick: () => go(text) }, ic(kind === 'recent' ? 'history' : 'search'), h('span', text),
-    h('button.ib.sm', { 'aria-label': 'Put in the search box', onclick: (e) => { e.stopPropagation(); input.value = text + ' '; input.focus(); draw(); } }, ic('back', 'rot')));
+  // A long press on a recent search offers to remove it (like the official app).
+  const holdToRemove = (el, text) => {
+    let t = 0, fired = false;
+    const stop = () => clearTimeout(t);
+    el.addEventListener('touchstart', () => { fired = false; t = setTimeout(async () => { fired = true; if (await confirmRemove(text)) { searches.remove(text); draw(); } }, 550); }, { passive: true });
+    for (const ev of ['touchend', 'touchmove', 'touchcancel']) el.addEventListener(ev, stop, { passive: true });
+    el.addEventListener('click', (e) => { if (fired) { e.stopImmediatePropagation(); e.preventDefault(); fired = false; } }, true);
+    el.addEventListener('contextmenu', (e) => e.preventDefault());
+    return el;
+  };
+  const confirmRemove = (text) => new Promise((res) => {
+    menu([{ icon: 'close', label: 'Remove "' + (text.length > 30 ? text.slice(0, 30) + '…' : text) + '" from your history', onclick: () => res(true) }], { onClose: () => setTimeout(() => res(false), 100) });
+  });
+  const row = (text, kind, q) => (kind === 'recent' ? holdToRemove : (x) => x)(h('div.srow', { onclick: () => go(text) }, ic(kind === 'recent' ? 'history' : 'search'), h('span', text),
+    h('button.ib.sm', { 'aria-label': 'Put in the search box', onclick: (e) => { e.stopPropagation(); input.value = text + ' '; input.focus(); draw(); } }, ic('back', 'rot'))), text);
   let seq = 0;
   async function draw() {
     const q = input.value; clear.style.display = q ? '' : 'none'; const my = ++seq;
