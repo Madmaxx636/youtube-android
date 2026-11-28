@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.2
 
 - Channel pictures: the home feed signed in (the TV lists) names no channel at all, so cards showed a coloured letter and tapping the channel did nothing. The channel and its picture are now looked up from the video (three at a time) and remembered; the same lookup fills pictures other lists leave out.
 - Checked on a tablet-sized screen (1200x1920 at 213 dpi): navigation rail and two-column grid; and the quality picker (720p and 2160p) on the phone.
