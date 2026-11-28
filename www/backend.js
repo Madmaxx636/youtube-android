@@ -1075,8 +1075,9 @@ handlers['yt:stream-run'] = async (id, quality, forceProxy, safe, perf) => {
   if (hit && Date.now() - hit.at < 20 * 60 * 1000) return hit.v;
   let v = null;
   const t0 = Date.now();
-  if (engineReady()) { try { v = await ytdlpStreams(id, q, perf); console.log('[t] yt-dlp ' + (v ? 'ok' : 'none') + ' in ' + (Date.now() - t0) + ' ms'); } catch (e) { console.log('[t] yt-dlp failed after ' + (Date.now() - t0) + ' ms: ' + (e && e.message || e)); dlog('warn', 'yt-dlp:', e); } } else console.log('[t] yt-dlp engine not ready');
-  if (!v && acc.read().active && cfg().signinFallback !== false) { try { v = await tvStreams(id, q, perf); } catch (e) { tvState.last = { at: Date.now(), id, ok: false, err: String(e.message || e) }; console.log('[t] sign-in lookup failed: ' + String(e && e.message || e).slice(0, 200)); dlog('warn', 'sign-in lookup:', e); } }
+  // Signed in, the TV lookup answers in a fraction of a second (yt-dlp takes about 12 on a phone), so it goes first and yt-dlp is the fallback.
+  if (acc.read().active && cfg().signinFallback !== false) { try { v = await tvStreams(id, q, perf); } catch (e) { tvState.last = { at: Date.now(), id, ok: false, err: String(e.message || e) }; console.log('[t] sign-in lookup failed: ' + String(e && e.message || e).slice(0, 200)); dlog('warn', 'sign-in lookup:', e); } }
+  if (!v && engineReady()) { try { v = await ytdlpStreams(id, q, perf); console.log('[t] yt-dlp ' + (v ? 'ok' : 'none') + ' in ' + (Date.now() - t0) + ' ms'); } catch (e) { console.log('[t] yt-dlp failed after ' + (Date.now() - t0) + ' ms: ' + (e && e.message || e)); dlog('warn', 'yt-dlp:', e); } } else if (!v) console.log('[t] yt-dlp engine not ready');
   if (!v) v = await pickStreams(id, q);
   resolveCache2.set(key, { v, at: Date.now() }); capMap(resolveCache2, 20);
   return v;
