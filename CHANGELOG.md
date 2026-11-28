@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Quality: the "Quality" choice in the player menu said "for current video" but saved the choice as the default for every video, so picking 2160p once made every later video play in heavy 4K VP9 (7% of frames dropped on a Moto G Power, visible stutter). It now applies to this video only (the default is changed in Settings), and the 2160p and "Highest available" entries say they can be heavy on a phone. At 1080p the same phone drops about 3 frames in 1,500 and keeps 17 to 26 seconds buffered.
+
 - Audit fixes: the page can no longer pass yt-dlp options that run programs or read and write files (checked case-insensitively, with a fixed locale so a Turkish-language phone cannot slip one past), the unused permissions (wake lock, notifications, foreground service) are gone, and the display-cutout setting moved to a resource folder for Android 8.1 and newer (lint reported it as an error for Android 8.0). Lint now reports no errors.
 
 - Subscriptions are sorted newest first. YouTube's TV subscriptions feed is a ranked mix, so a stream from 4 days ago could sit above a video from 50 minutes ago; the feed is now ordered by how long ago each video was published (each page as it loads).

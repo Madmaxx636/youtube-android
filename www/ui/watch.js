@@ -53,6 +53,7 @@ export function openVideo(v, c) {
   renderShell(); showCtl(true);
   const start = (setting('resume') && progress.get(v.id) && progress.get(v.id).pct < 95) ? progress.get(v.id).t : 0;
   E.state.speed = setting('rememberSpeed') ? (+setting('speed') || 1) : 1;
+  E.state.quality = qualityPref(); E.state.qualityFor = v.id;
   E.load(v.id, { quality: qualityPref(), start });
   E.loadSegments(v.id);
   hasApi() && window.api.video(v.id).then((i) => { if (!cur || cur.id !== v.id) return; info = i; E.state.info = i; related = i.related || []; localHistory.add({ ...cur, title: i.title || cur.title, channel: i.channel, channelId: i.channelId, duration: cur.duration });
@@ -63,6 +64,7 @@ export function openVideo(v, c) {
   if (S.signedIn) ensureSubs().then(() => cur && renderDetails());
 }
 const qualityPref = () => { const q = String(setting('quality')); return q === '0' ? 'auto' : q; };
+const qualityNow = () => (E.state.qualityFor === (cur && cur.id) && E.state.quality) || qualityPref();   // this video's choice, else the saved default
 export function minimize() { if (mode !== 'full') return; if (fs) exitFs(); mode = 'mini'; animateTo(1); }
 export function expand() { if (mode !== 'mini') return; mode = 'full'; animateTo(0); }
 export function close() {
@@ -216,7 +218,7 @@ function onEnded() {
 
 // ---------- menus: quality, speed, captions ----------
 async function settingsMenu() {
-  const q = qualityPref(), cap = E.state.cues.length ? 'On' : 'Off';
+  const q = qualityNow(), cap = E.state.cues.length ? 'On' : 'Off';
   menu([
     { icon: 'tune', label: 'Quality', sub: q === 'auto' ? 'Auto (highest)' : q + 'p', onclick: qualityMenu },
     { icon: 'cc', label: 'Captions', sub: cap, onclick: captionsMenu },
@@ -226,8 +228,9 @@ async function settingsMenu() {
   ], { cls: 'psheet' });
 }
 async function qualityMenu() {
-  const v = await pick({ title: 'Quality for current video', value: qualityPref(), options: [['auto', 'Highest available'], ['2160', '2160p'], ['1440', '1440p'], ['1080', '1080p'], ['720', '720p'], ['480', '480p'], ['360', '360p'], ['240', '240p'], ['144', '144p']] });
-  if (!v) return; E.state.quality = v; await setSetting('quality', v); toast('Quality: ' + (v === 'auto' ? 'highest available' : v + 'p')); E.load(cur.id, { quality: v, start: video.currentTime });
+  const v = await pick({ title: 'Quality for this video', value: qualityNow(), options: [['auto', 'Highest available (can stutter on phones)'], ['2160', '2160p (4K: heavy for a phone)'], ['1440', '1440p'], ['1080', '1080p'], ['720', '720p'], ['480', '480p'], ['360', '360p'], ['240', '240p'], ['144', '144p']] });
+  if (!v) return; E.state.quality = v; E.state.qualityFor = cur.id;   // for this video only: the default is changed in Settings
+  toast('Quality: ' + (v === 'auto' ? 'highest available' : v + 'p')); E.load(cur.id, { quality: v, start: video.currentTime });
 }
 async function speedMenu() {
   const v = await pick({ title: 'Playback speed', value: E.state.speed, options: [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((x) => [x, x === 1 ? 'Normal' : x + '×']) });
