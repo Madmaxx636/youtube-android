@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.6
 
 - Search: a long press on a recent search now offers to remove it (like the official app); there was no way to delete one.
 - The mini player sat in the middle of the screen over the search list while the keyboard was open; it now rests just above the keyboard.
