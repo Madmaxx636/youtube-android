@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Sharper thumbnails: lists carry 480x360 pictures (with black bars) or 320x180 ones, which looked soft stretched across a phone; cards, rows and History now load the 1280x720 version of the same picture and fall back to the original when a video has no large one. Not used in Data saver or Battery saver.
+- Sharper thumbnails: lists carry 480x360 pictures (with black bars) or 320x180 ones, which looked soft stretched across a phone; cards, rows and History now load the 1280x720 version of the same picture and fall back to the original when a video has no large one. Not used in Data saver or Battery saver. The signed small pictures that search results and playlist covers carry (360x202 and the like) are replaced by the plain 1280x720 address too.
 
 ## 0.2.6
 

@@ -9,7 +9,7 @@ export const thumbOf = (id) => (id ? `https://i.ytimg.com/vi/${id}/mqdefault.jpg
 // It is skipped when saving data or power, and the original is used when YouTube has no large one for a video.
 export function sharpThumb(url, id) {
   if (S.settings.dataSaver || S.settings.powerSaver) return url || thumbOf(id);
-  const m = /^(https:\/\/i\.ytimg\.com\/vi\/[\w-]{11}\/)(?:default|mqdefault|hqdefault|sddefault|hq720|maxresdefault)\.jpg$/.exec(url || '');
+  const m = /^(https:\/\/i\.ytimg\.com\/vi\/[\w-]{11}\/)(?:default|mqdefault|hqdefault|sddefault|hq720|maxresdefault)\.jpg(?:\?.*)?$/.exec(url || '');
   if (m) return m[1] + 'hq720.jpg';
   return url || (id ? `https://i.ytimg.com/vi/${id}/hq720.jpg` : '');
 }
@@ -42,7 +42,7 @@ export function videoCard(v, o = {}) {
 }
 export function playlistCard(p) {
   return h('article.vc.pl', { onclick: () => app.openPlaylist(p.id) },
-    h('div.th', h('img', { src: p.thumb, loading: 'lazy', alt: '' }), h('span.plcount', ic('playlist'), p.count || '')),
+    h('div.th', sharpImg(p.thumb, '', { loading: 'lazy', alt: '' }), h('span.plcount', ic('playlist'), p.count || '')),
     h('div.info', h('div.txt', h('h3', p.title), h('p.meta', p.meta || 'Playlist')), h('button.ib.more', { onclick: (e) => e.stopPropagation() }, ic('more'))));
 }
 export function channelRow(c) {
