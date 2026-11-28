@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The read-ahead follows Data saver (20 seconds ahead) and Battery saver (60 seconds), so closing a video early does not waste minutes of downloaded video; normally it stays at 180 seconds.
+- Tested on a phone with Wi-Fi switched off for about 50 seconds mid-video: playback never stalled, the disk buffer ran down from 181 to 95 seconds, and WebView's own buffer grew from 18 to 30 seconds from it.
+
 - Bigger buffer: WebView holds about 40 seconds at most (17 to 26 while playing), so a slow patch on the network could still reach the player. The app's media proxy now keeps what it fetches in a file in the cache folder and reads ahead of the player by about three minutes (up to 160 MB), so the player never waits on the network; the seek bar draws that range too. Cached pieces also answer a jump back at once. Files are removed at start-up and when newer videos push them out (at most 4 addresses, 300 MB each), and the read-ahead stops when nothing has been read for two minutes. Steady playback dropped 0 of 899 frames with it running; the first piece after a jump is smaller (512 KB) to start sooner.
 
 - Quality: the "Quality" choice in the player menu said "for current video" but saved the choice as the default for every video, so picking 2160p once made every later video play in heavy 4K VP9 (7% of frames dropped on a Moto G Power, visible stutter). It now applies to this video only (the default is changed in Settings), and the 2160p and "Highest available" entries say they can be heavy on a phone. At 1080p the same phone drops about 3 frames in 1,500 and keeps 17 to 26 seconds buffered.

@@ -18,7 +18,8 @@ import java.util.Map;
  */
 final class MediaCache {
     static final int BLOCK = 256 * 1024;
-    private static final int AHEAD_SECONDS = 180;
+    /** How far to read ahead, in seconds of video (the page lowers it in data-saver and power-saver modes). */
+    static volatile int aheadSecondsSetting = 180;
     private static final long AHEAD_MAX = 160L * 1024 * 1024, FILE_MAX = 300L * 1024 * 1024;
     private static final Map<String, MediaCache> all = new LinkedHashMap<>(8, 0.75f, true);
 
@@ -132,9 +133,9 @@ final class MediaCache {
     private void startWorker() {
         if (worker != null) return;
         worker = new Thread(() -> {
-            long aheadBytes = Math.max(16L * 1024 * 1024, Math.min(AHEAD_MAX, (long) (AHEAD_SECONDS * bps)));
             while (!dead) {
                 try {
+                    long aheadBytes = Math.max(1024L * 1024, Math.min(AHEAD_MAX, (long) (aheadSecondsSetting * bps)));
                     if (System.currentTimeMillis() - lastRead > 120000) { synchronized (lock) { worker = null; } return; }   // nobody is reading (paused or closed): stop, the next read starts it again
                     long pos = readPos, limit = Math.min(total, pos + aheadBytes);
                     int b = (int) (pos / BLOCK), lastB = (int) ((limit + BLOCK - 1) / BLOCK);

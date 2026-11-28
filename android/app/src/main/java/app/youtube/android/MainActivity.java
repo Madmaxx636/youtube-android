@@ -318,6 +318,10 @@ public class MainActivity extends Activity {
     }
 
     private class Bridge {
+        /** How many seconds ahead of the player the proxy reads (180 normally; less when saving data or power). */
+        @JavascriptInterface
+        public void setReadAhead(int seconds) { MediaCache.aheadSecondsSetting = Math.max(10, Math.min(300, seconds)); }
+
         /** Seconds of the video at this address already on disk ahead of the player (the page draws it on the seek bar). */
         @JavascriptInterface
         public double mediaAhead(String src) {
