@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Sharper thumbnails: lists carry 480x360 pictures (with black bars) or 320x180 ones, which looked soft stretched across a phone; cards, rows and History now load the 1280x720 version of the same picture and fall back to the original when a video has no large one. Not used in Data saver or Battery saver.
+
 ## 0.2.6
 
 - Search: a long press on a recent search now offers to remove it (like the official app); there was no way to delete one.

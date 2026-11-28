@@ -5,6 +5,20 @@ import { S, progress } from './state.js';
 import * as engine from './engine.js';
 
 export const thumbOf = (id) => (id ? `https://i.ytimg.com/vi/${id}/mqdefault.jpg` : '');
+// Lists usually carry small pictures (480x360 with black bars, or 320x180); the 1280x720 version of the same picture is sharp on a phone screen.
+// It is skipped when saving data or power, and the original is used when YouTube has no large one for a video.
+export function sharpThumb(url, id) {
+  if (S.settings.dataSaver || S.settings.powerSaver) return url || thumbOf(id);
+  const m = /^(https:\/\/i\.ytimg\.com\/vi\/[\w-]{11}\/)(?:default|mqdefault|hqdefault|sddefault|hq720|maxresdefault)\.jpg$/.exec(url || '');
+  if (m) return m[1] + 'hq720.jpg';
+  return url || (id ? `https://i.ytimg.com/vi/${id}/hq720.jpg` : '');
+}
+export function sharpImg(url, id, attrs = {}) {
+  const want = sharpThumb(url, id), img = h('img', { src: want, ...attrs });
+  const back = url && url !== want ? url : thumbOf(id);
+  if (back && back !== want) img.onerror = () => { img.onerror = null; img.src = back; };
+  return img;
+}
 export const meta = (v) => [v.channel, v.views, v.published].filter(Boolean).join(' · ');
 const live = (v) => (v.badges || []).includes('LIVE');
 function badge(v) {
@@ -17,7 +31,7 @@ function bar(v) {
   return pct > 1 ? h('span.prog', h('i', { style: { width: Math.min(100, pct) + '%' } })) : null;
 }
 export function videoCard(v, o = {}) {
-  const th = h('div.th', h('img', { src: v.thumb || thumbOf(v.id), loading: 'lazy', decoding: 'async', alt: '', draggable: 'false' }), badge(v), bar(v));
+  const th = h('div.th', sharpImg(v.thumb, v.id, { loading: 'lazy', decoding: 'async', alt: '', draggable: 'false' }), badge(v), bar(v));
   const more = h('button.ib.more', { 'aria-label': 'More options', onclick: (e) => { e.stopPropagation(); app.videoMenu(v); } }, ic('more'));
   const open = () => app.openVideo(v, o.ctx);
   if (o.variant === 'row') return h('article.vc.row', { onclick: open }, th, h('div.txt', h('h3', v.title), h('p.meta', meta(v))), more);
