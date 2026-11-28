@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.5
 
 - The read-ahead follows Data saver (20 seconds ahead) and Battery saver (60 seconds), so closing a video early does not waste minutes of downloaded video; normally it stays at 180 seconds.
 - Tested on a phone with Wi-Fi switched off for about 50 seconds mid-video: playback never stalled, the disk buffer ran down from 181 to 95 seconds, and WebView's own buffer grew from 18 to 30 seconds from it.
