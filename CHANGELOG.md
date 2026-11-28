@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Shorts: when YouTube's "what comes next" list is empty (it was, on a real phone) the Shorts tab showed one video and swiping went nowhere. The feed is now built from Shorts search results instead (21 videos, more as you swipe).
+- Offline: lists said "Nothing here yet" without a connection; they now say "You are offline" with Try again, and reload by themselves a moment after the connection returns.
+
 ## 0.2.2
 
 - Channel pictures: the home feed signed in (the TV lists) names no channel at all, so cards showed a coloured letter and tapping the channel did nothing. The channel and its picture are now looked up from the video (three at a time) and remembered; the same lookup fills pictures other lists leave out.

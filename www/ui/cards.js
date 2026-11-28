@@ -73,23 +73,25 @@ export class Feed {
     this.sc = scroller; this.o = opts; this.el = h('div.feed' + (opts.row ? '.rows' : '')); this.gen = 0;
     this.io = new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) this.loadMore(); }, { root: scroller, rootMargin: '900px 0px' });
     this.sentinel = h('div.sentinel');
+    addEventListener('online', () => { for (const wait of [1500, 5000, 12000]) setTimeout(() => { if (this.failed && this.el.isConnected) this.reset(); }, wait); });   // the connection is back: try again by itself
   }
   async reset() {
-    const gen = ++this.gen; this.more = null; this.busy = false; this.io.disconnect();
+    const gen = ++this.gen; this.more = null; this.busy = false; this.failed = false; this.io.disconnect();
     this.el.replaceChildren(skeletons(this.o.skeletons || 3));
     try {
       const r = await this.o.load();
       if (gen !== this.gen) return;
+      if (!r.items.length && (navigator.onLine === false || this.failed)) throw new Error('No internet connection');
       this.el.replaceChildren(); this.add(r.items); this.more = r.more;
       if (this.o.prepare) setTimeout(() => { if (gen === this.gen) for (const it of r.items.filter((x) => x.type === 'video').slice(0, 2)) engine.prefetchStream(it.id); }, 1500);   // the top videos are the likeliest to be opened
       if (!r.items.length) this.el.appendChild(this.o.empty || emptyState('Nothing here yet'));
     } catch (e) {
       if (gen !== this.gen) return;
-      this.el.replaceChildren(this.err(e, () => this.reset()));
+      this.failed = true; this.el.replaceChildren(this.err(e, () => this.reset()));
     }
     this.watch();
   }
-  err(e, retry) { return h('div.empty', h('h2', 'Something went wrong'), h('p', String(e && e.message || e).slice(0, 160)), h('button.pill.pri', { onclick: retry }, 'Try again')); }
+  err(e, retry) { const off = navigator.onLine === false || /No internet/.test(String(e && e.message)); return h('div.empty', h('h2', off ? 'You are offline' : 'Something went wrong'), h('p', off ? 'Check your connection and try again.' : String(e && e.message || e).slice(0, 160)), h('button.pill.pri', { onclick: retry }, 'Try again')); }
   add(items) { for (const it of items) { const n = renderItem(it, this.o.card || {}); if (n) this.el.appendChild(n); } }
   watch() { this.sentinel.remove(); if (this.more) { this.el.appendChild(this.sentinel); this.io.observe(this.sentinel); } }
   async loadMore() {
