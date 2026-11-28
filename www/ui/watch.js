@@ -131,11 +131,16 @@ function showErr(msg) { $('.perr').innerHTML = ''; $('.perr').append(h('div', ms
 function bindPlayer() {
   const tn = $('.tn'), td = $('.td'), pl = $('.seek .pl'), bf = $('.seek .buf'), kn = $('.knob'), tpl = $('.thin .pl'), tbf = $('.thin .buf'), mbar = el.querySelector('.mbar i'), cue = $('.cue');
   const pp = () => { const ic1 = ic(video.paused ? 'play' : 'pause'); $('.pp').replaceChildren(ic(video.paused ? 'play' : 'pause')); el.querySelectorAll('.mini-ui .ib')[0].replaceChildren(ic1.cloneNode(true)); try { window.AndroidBridge.keepAwake && window.AndroidBridge.keepAwake(!video.paused); } catch {} };
+  let diskAhead = 0;
+  setInterval(() => { try { diskAhead = video.currentSrc && window.AndroidBridge.mediaAhead ? window.AndroidBridge.mediaAhead(video.currentSrc) : 0; } catch { diskAhead = 0; } }, 1000);
   const tick = () => {
     const d = video.duration || 0, t = video.currentTime || 0, p = d ? t / d * 100 : 0;
     if (!seeking) { tn.textContent = fmtDur(t); pl.style.width = p + '%'; kn.style.left = p + '%'; }
     td.textContent = fmtDur(d); tpl.style.width = p + '%'; mbar.style.width = p + '%';
-    const b = video.buffered; if (b.length && d) { const e = b.end(b.length - 1) / d * 100; bf.style.width = e + '%'; tbf.style.width = e + '%'; }
+    // what WebView holds (about 40 seconds at most) or what the app has already on disk ahead of the player, whichever reaches further
+    let be = 0; const b = video.buffered; for (let i = 0; i < b.length; i++) if (b.start(i) <= t + 1) be = Math.max(be, b.end(i));
+    if (diskAhead > 0) be = Math.max(be, t + diskAhead);
+    if (d && be) { const e = Math.min(100, be / d * 100); bf.style.width = e + '%'; tbf.style.width = e + '%'; }
     cue.textContent = E.cueAt(t); cue.style.display = cue.textContent ? '' : 'none';
   };
   video.addEventListener('timeupdate', tick); video.addEventListener('progress', tick); video.addEventListener('durationchange', tick);

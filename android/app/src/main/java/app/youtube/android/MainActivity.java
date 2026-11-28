@@ -79,6 +79,7 @@ public class MainActivity extends Activity {
             AppLog.crash("crash in thread " + th.getName(), e);
             if (prev != null) prev.uncaughtException(th, e);
         });
+        MediaCache.clearFolder(new java.io.File(getCacheDir(), "ytmedia"));   // pieces left over from an earlier run
         jsc = new JscServer(this, this::solveInPage);
         jsc.start();
         engine = new VideoEngine(this, jsc.pluginsRoot());
@@ -317,6 +318,14 @@ public class MainActivity extends Activity {
     }
 
     private class Bridge {
+        /** Seconds of the video at this address already on disk ahead of the player (the page draws it on the seek bar). */
+        @JavascriptInterface
+        public double mediaAhead(String src) {
+            try {
+                return MediaCache.aheadSeconds(cacheKey(Uri.parse(src)));
+            } catch (Throwable t) { return 0; }
+        }
+
         @JavascriptInterface
         public void setPip(final boolean on) { runOnUiThread(() -> setPipWanted(on)); }
 
@@ -428,7 +437,14 @@ public class MainActivity extends Activity {
         }
     }
 
-    private static final int MEDIA_CHUNK = 2 * 1024 * 1024;
+    /** The same text for the same video address, whether or not it carries the page's own marks. */
+    private static String cacheKey(Uri u) {
+        Uri.Builder nb = u.buildUpon().clearQuery();
+        for (String name : u.getQueryParameterNames()) { if (!name.equals("yt_ua")) for (String val : u.getQueryParameters(name)) nb.appendQueryParameter(name, val); }
+        return nb.build().toString();
+    }
+
+    private static final int MEDIA_CHUNK = 2 * 1024 * 1024, MEDIA_FIRST = 512 * 1024;
     private static final java.util.regex.Pattern RANGE = java.util.regex.Pattern.compile("bytes=(\\d*)-(\\d*)");
 
     /**
@@ -460,9 +476,24 @@ public class MainActivity extends Activity {
             }
             final String ua = tv ? "Mozilla/5.0 (DirectFB; Linux x86_64) Cobalt/4.13031-qa (unlike Gecko) Starboard/1" : (request.getRequestHeaders().containsKey("User-Agent") ? request.getRequestHeaders().get("User-Agent") : "Mozilla/5.0");
             final String url = target;
-            long last0 = start + MEDIA_CHUNK - 1;
+            long last0 = start + MEDIA_FIRST - 1;   // a small first piece, so playback starts (and resumes after a jump) sooner
             if (end >= 0) last0 = Math.min(last0, end);
             if (total > 0) last0 = Math.min(last0, total - 1);
+            if (total > 0) {   // the usual case: answer from the read-ahead cache (it fetches about three minutes ahead, which WebView does not)
+                try {
+                    double dur = 0; try { String ds = u.getQueryParameter("dur"); if (ds != null) dur = Double.parseDouble(ds); } catch (NumberFormatException ignored) { }
+                    long stopC = end >= 0 ? Math.min(end, total - 1) : total - 1;
+                    if (start > stopC) return null;
+                    MediaCache mc = MediaCache.get(new java.io.File(getCacheDir(), "ytmedia"), cacheKey(u), url, ua, total, dur);
+                    java.util.HashMap<String, String> hc = new java.util.HashMap<>();
+                    hc.put("Accept-Ranges", "bytes");
+                    hc.put("Content-Length", String.valueOf(stopC - start + 1));
+                    hc.put("Content-Range", "bytes " + start + "-" + stopC + "/" + total);
+                    hc.put("Access-Control-Allow-Origin", "*");
+                    String mt = u.getQueryParameter("mime"); if (mt == null || mt.isEmpty()) mt = "video/mp4";
+                    return new WebResourceResponse(mt, null, 206, "Partial Content", hc, mc.stream(0, stopC));   // (WebView applies the range itself: it skips `start` bytes of this stream, so the stream stands for the whole file)
+                } catch (Throwable t) { android.util.Log.d("YTmedia", "cache path failed: " + t); }
+            }
             long[] info = { total };
             byte[] first = fetchRange(url, ua, start, last0, info);   // also learns the full size from the server
             if (first == null) return null;                          // let the page see the real failure
