@@ -314,6 +314,7 @@ async function statsPing(i, url, client, params) {
 }
 
 const relInfos = new Map(); // the loaded video pages, kept so more suggested videos can be fetched from them
+const chanOfVideo = new Map();
 const infoCache = new Map(), captionUrls = new Map(), resolveCache = new Map();
 let prefetching = 0;
 function videoInfo(id) {
@@ -629,6 +630,18 @@ export const handlers = {
     }
     if (!shelves.length) { const v = collectVideos(h.videos || []); if (v.length) shelves.push({ title: 'Videos', videos: v, playlists: [], channels: [] }); }
     return { shelves };
+  },
+  // Just the picture of a channel, for places where the lists YouTube sent did not carry one.
+  async 'yt:avatar'(id, videoId) {
+    // A video can stand in for the channel (the TV lists name no channel): find it first.
+    if (!/^UC[\w-]{22}$/.test(String(id || ''))) {
+      checkId(videoId);
+      id = chanOfVideo.get(videoId) || (await (await innertube()).getBasicInfo(videoId)).basic_info?.channel_id;
+      if (!/^UC[\w-]{22}$/.test(String(id || ''))) throw new Error('No channel for that video.');
+      chanOfVideo.set(videoId, id); capMap(chanOfVideo, 300);
+    }
+    const ch = await (await innertube()).getChannel(id);
+    return { id, url: (thumb(ch.metadata?.avatar) || '').replace(/=s\d+-/, '=s88-') };
   },
   async 'yt:channel'(id) {
     const i = await innertube();

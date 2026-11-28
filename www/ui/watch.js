@@ -243,7 +243,7 @@ function setCaptions(on) { if (!on || !info) return; const t = (info.captionTrac
 // ---------- the page below the player ----------
 function renderShell() {
   wd.replaceChildren(h('div.w-main', h('div.w-title', h('h1', cur.title || ' ')), h('div.w-sub', [cur.views, cur.published].filter(Boolean).join('  ') || ' '),
-    h('div.w-ch', avatar(cur.channelThumb, cur.channel), h('div.w-chn', h('b', cur.channel || ' '), h('span', ' ')))));
+    h('div.w-ch', avatar(cur.channelThumb, cur.channel, 'av', cur.channelId), h('div.w-chn', h('b', cur.channel || ' '), h('span', ' ')))));
   wd.scrollTop = 0; drawTitle();
 }
 const num = (n) => (n == null || n === '' ? '' : typeof n === 'number' || /^\d+$/.test(String(n)) ? fmtCount(+n) : String(n));
@@ -262,7 +262,7 @@ function renderDetails() {
   const sections = [
     h('div.w-title', { onclick: openDescription }, h('h1', info.title || cur.title)),
     h('div.w-sub', { onclick: openDescription }, [views, info.published ? (info.relative || info.published) : cur.published].filter(Boolean).join('  '), tags ? '  ' + tags : '', h('b', '  …more')),
-    h('div.w-ch', { }, avatar(info.channelThumb || cur.channelThumb, info.channel || cur.channel, 'av'), h('div.w-chn', { onclick: () => app.openChannel(info.channelId || cur.channelId) }, h('b', info.channel || cur.channel), h('span', info.subs || ' ')), subBtn),
+    h('div.w-ch', { }, avatar(info.channelThumb || cur.channelThumb, info.channel || cur.channel, 'av', info.channelId || cur.channelId), h('div.w-chn', { onclick: () => app.openChannel(info.channelId || cur.channelId) }, h('b', info.channel || cur.channel), h('span', info.subs || ' ')), subBtn),
     actions, commentsTeaser(), relatedBlock()];
   wd.replaceChildren(h('div.w-main', ...sections.slice(0, 5)), sections[5]);
 }
@@ -321,7 +321,7 @@ function openDescription() {
   if (!info) return;
   const body = h('div.desc',
     h('h1', info.title),
-    h('div.d-ch', avatar(info.channelThumb, info.channel), h('div', h('b', info.channel), h('span', info.subs || ''))),
+    h('div.d-ch', avatar(info.channelThumb, info.channel, 'av', info.channelId), h('div', h('b', info.channel), h('span', info.subs || ''))),
     h('div.d-stats', h('div', h('b', num(info.likes) || '—'), h('span', 'Likes')), h('div', h('b', info.views ? fmtCount(+info.views) : '—'), h('span', 'Views')), h('div', h('b', info.relative || info.published || '—'), h('span', ''))),
     info.chapters && info.chapters.length ? h('div.d-chap', h('h3', 'Chapters'), info.chapters.map((c) => h('button.chap', { onclick: () => { video.currentTime = c.t; s.close(); } }, h('b', fmtDur(c.t)), h('span', c.title)))) : null,
     h('div.d-text', linkify(info.description || 'No description.')));

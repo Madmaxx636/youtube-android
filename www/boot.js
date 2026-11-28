@@ -68,7 +68,7 @@ window.api = {
   pickDir: none, openExternal: (u) => { B.openExternal ? B.openExternal(String(u)) : window.open(u, '_blank'); return Promise.resolve(); },
   mini: () => Promise.resolve(), copy: (t) => { B.copy && B.copy(String(t)); return Promise.resolve(true); },
   historyStart: (id, t) => call('me:historyStart', id, t), historyTime: (id, t, m) => call('me:historyTime', id, t, m),
-  prefetch: (id) => call('yt:prefetch', id), prefetchStream: (id, q, perf) => call('yt:prefetch-stream', id, q, perf), notify: () => Promise.resolve(false),
+  prefetch: (id) => call('yt:prefetch', id), channelAvatar: (id, videoId) => call('yt:avatar', id, videoId), prefetchStream: (id, q, perf) => call('yt:prefetch-stream', id, q, perf), notify: () => Promise.resolve(false),
   onOpenVideo: (cb) => cbs.openVideo.push(cb),
   updateCheck: () => Promise.resolve({ status: 'none', current: VERSION }), updateState: () => Promise.resolve({ status: 'none', current: VERSION, auto: false }),
   updateInstall: none, updateRestart: none, onUpdate: (cb) => cbs.update.push(cb),

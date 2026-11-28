@@ -68,8 +68,33 @@ export function initialAvatar(name, cls = 'av') {
   const s = String(name || '?').replace(/^@/, ''); let n = 0; for (const c of s) n = (n * 31 + c.charCodeAt(0)) >>> 0;
   return h('div.' + cls.replace(/\s+/g, '.') + '.ini', { style: { background: AV_COLORS[n % AV_COLORS.length] } }, (s[0] || '?').toUpperCase());
 }
-export function avatar(url, name, cls = 'av') {
-  if (!url) return initialAvatar(name, cls);
+// Channel pictures that YouTube's lists leave out are looked up (three at once at most) and remembered. A video id can stand in for the channel.
+const avCache = ls.get('avatars', {}), avFailed = new Set(), avWait = new Map(), avQueue = []; let avBusy = 0, avT = 0;
+const avSave = () => { clearTimeout(avT); avT = setTimeout(() => { const k = Object.keys(avCache); for (const x of k.slice(0, Math.max(0, k.length - 1200))) delete avCache[x]; ls.set('avatars', avCache); }, 2000); };
+export function channelLookup(channelId, videoId) {
+  const key = /^UC[\w-]{22}$/.test(channelId || '') ? channelId : videoId ? 'v:' + videoId : '';
+  if (!key || avFailed.has(key) || !window.api || !window.api.channelAvatar) return Promise.resolve(null);
+  const hit = avCache[key]; if (hit) return Promise.resolve(typeof hit === 'string' ? { id: channelId, url: hit } : hit);
+  if (!avWait.has(key)) avWait.set(key, new Promise((res) => { avQueue.push([key, channelId, videoId, res]); avPump(); }));
+  return avWait.get(key);
+}
+function avPump() {
+  while (avBusy < 3 && avQueue.length) {
+    const [key, channelId, videoId, res] = avQueue.shift(); avBusy++;
+    window.api.channelAvatar(/^UC[\w-]{22}$/.test(channelId || '') ? channelId : '', videoId).then((r) => {
+      if (r && r.url) { avCache[key] = r; avCache[r.id] = r.url; avSave(); } else avFailed.add(key);
+      res(r && r.url ? r : null);
+    }).catch(() => { avFailed.add(key); res(null); }).finally(() => { avBusy--; avWait.delete(key); avPump(); });
+  }
+}
+export function avatar(url, name, cls = 'av', channelId, videoId) {
+  if (!url && channelId && typeof avCache[channelId] === 'string') url = avCache[channelId];
+  if (!url && videoId && avCache['v:' + videoId]) url = avCache['v:' + videoId].url;
+  if (!url) {
+    const ini = initialAvatar(name, cls);
+    if (channelId || videoId) channelLookup(channelId, videoId).then((r) => { if (r && ini.parentNode) ini.replaceWith(avatar(r.url, name, cls)); });
+    return ini;
+  }
   const img = h('img.' + cls.replace(/\s+/g, '.'), { src: url, alt: '', loading: 'lazy', decoding: 'async', draggable: 'false' });
   img.onerror = () => img.replaceWith(initialAvatar(name, cls));
   return img;

@@ -1,5 +1,5 @@
 // Video cards, Shorts shelves, playlist and channel rows, chips, and the endless feed.
-import { h, ic, avatar, fmtDur } from './dom.js';
+import { h, ic, avatar, fmtDur, channelLookup } from './dom.js';
 import { app } from './app.js';
 import { S, progress } from './state.js';
 import * as engine from './engine.js';
@@ -21,7 +21,8 @@ export function videoCard(v, o = {}) {
   const more = h('button.ib.more', { 'aria-label': 'More options', onclick: (e) => { e.stopPropagation(); app.videoMenu(v); } }, ic('more'));
   const open = () => app.openVideo(v, o.ctx);
   if (o.variant === 'row') return h('article.vc.row', { onclick: open }, th, h('div.txt', h('h3', v.title), h('p.meta', meta(v))), more);
-  const av = avatar(v.channelThumb, v.channel);
+  const av = avatar(v.channelThumb, v.channel, 'av', v.channelId, v.id);
+  if (!v.channelId && v.id) channelLookup('', v.id).then((r) => { if (r) v.channelId = r.id; });
   av.addEventListener('click', (e) => { if (v.channelId) { e.stopPropagation(); app.openChannel(v.channelId); } });
   return h('article.vc', { onclick: open }, th, h('div.info', av, h('div.txt', h('h3', v.title), h('p.meta', meta(v))), more));
 }

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Channel pictures: the home feed signed in (the TV lists) names no channel at all, so cards showed a coloured letter and tapping the channel did nothing. The channel and its picture are now looked up from the video (three at a time) and remembered; the same lookup fills pictures other lists leave out.
+- Checked on a tablet-sized screen (1200x1920 at 213 dpi): navigation rail and two-column grid; and the quality picker (720p and 2160p) on the phone.
 - Signed in, videos are now looked up with your sign-in first (a fraction of a second, 1080p with sound) and the video engine (yt-dlp, about 12 seconds on a phone) is only the fallback. The setting is now called "Look videos up with my sign-in" and can be turned off.
 - Tested signed in, on a phone: Subscriptions, You, History, playlists and Liked videos load, and the sign-in stream lookup (used when yt-dlp is refused) returned a 1080p picture with sound in about 0.35 seconds and played through the media proxy. It now logs when it is used and why it failed.
 - Captions work: the web answer often leaves the caption list out, so the list is now also asked of the app clients (the Captions menu said "not available" for videos that have them).
