@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Playlists: the watch page shows a "playlist" box (title, "3 / 56", what plays next) that opens the whole list with the current video marked; tap any video to jump to it. The Previous button now goes to the previous video in the playlist (it only restarted the video before). "Play all" and "Shuffle" keep the playlist's name.
+- The comment count no longer shows "N/A" when YouTube gives none.
+
 ## 0.2.3
 
 - Shorts: when YouTube's "what comes next" list is empty (it was, on a real phone) the Shorts tab showed one video and swiping went nowhere. The feed is now built from Shorts search results instead (21 videos, more as you swipe).

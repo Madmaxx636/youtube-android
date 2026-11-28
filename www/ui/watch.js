@@ -186,7 +186,11 @@ function skip(s) {
   video.currentTime = clamp(video.currentTime + s, 0, video.duration || 1e9);
   const d = wp.querySelector(s < 0 ? '.dbl.l' : '.dbl.r'); d.textContent = Math.abs(s) + ' seconds'; d.classList.remove('go'); void d.offsetWidth; d.classList.add('go');
 }
-const prev = () => { if (video.currentTime > 5) video.currentTime = 0; else toast('No previous video'); };
+const prev = () => {
+  if (video.currentTime > 5) { video.currentTime = 0; return; }
+  const i = ctx && ctx.list && cur ? ctx.list.findIndex((x) => x.id === cur.id) : -1;
+  if (i > 0) openVideo(ctx.list[i - 1], ctx); else toast('No previous video');
+};
 
 // ---------- next video ----------
 function nextVideo() {
@@ -263,8 +267,8 @@ function renderDetails() {
     h('div.w-title', { onclick: openDescription }, h('h1', info.title || cur.title)),
     h('div.w-sub', { onclick: openDescription }, [views, info.published ? (info.relative || info.published) : cur.published].filter(Boolean).join('  '), tags ? '  ' + tags : '', h('b', '  …more')),
     h('div.w-ch', { }, avatar(info.channelThumb || cur.channelThumb, info.channel || cur.channel, 'av', info.channelId || cur.channelId), h('div.w-chn', { onclick: () => app.openChannel(info.channelId || cur.channelId) }, h('b', info.channel || cur.channel), h('span', info.subs || ' ')), subBtn),
-    actions, commentsTeaser(), relatedBlock()];
-  wd.replaceChildren(h('div.w-main', ...sections.slice(0, 5)), sections[5]);
+    actions, playlistTeaser(), commentsTeaser(), relatedBlock()];
+  wd.replaceChildren(h('div.w-main', ...sections.slice(0, 6)), sections[6]);
 }
 function relatedBlock() {
   const box = h('div.rel');
@@ -335,11 +339,28 @@ function linkClick(e) {
   else if (a.dataset.tag) { app.search(a.dataset.tag); }
 }
 
+// ---------- playlist you are playing from ----------
+function playlistTeaser() {
+  const list = ctx && ctx.list; if (!list || list.length < 2 || !cur) return null;
+  const i = list.findIndex((x) => x.id === cur.id); if (i < 0) return null;
+  const nx = list[i + 1];
+  return h('button.cteaser.plt', { onclick: openPlaylistSheet },
+    h('div.ct-h', h('b', ctx.title || 'Playlist'), h('span.cnt', (i + 1) + ' / ' + list.length), h('div.grow'), ic('expand')),
+    h('div.ct-b', h('span', nx ? 'Next: ' + nx.title : 'Last video in the playlist')));
+}
+function openPlaylistSheet() {
+  const list = ctx.list, i = list.findIndex((x) => x.id === cur.id);
+  const rows = list.map((v, k) => h('button.plrow' + (k === i ? '.cur' : ''), { onclick: () => { sh.close(); if (k !== i) openVideo(v, ctx); } },
+    h('span.pn', k === i ? ic('play') : String(k + 1)), h('img', { src: v.thumb || `https://i.ytimg.com/vi/${v.id}/mqdefault.jpg`, loading: 'lazy', alt: '' }), h('span.pt', h('b', v.title), h('small', v.channel || ''))));
+  const sh = sheet({ title: (ctx.title || 'Playlist') + '  ·  ' + (i + 1) + ' / ' + list.length, body: h('div.pl-sheet', rows), full: true });
+  setTimeout(() => { const c = sh.body.querySelector('.cur'); if (c) c.scrollIntoView({ block: 'center' }); }, 60);
+}
+
 // ---------- comments ----------
 function commentsTeaser() {
   const box = h('button.cteaser', { onclick: openComments }, h('div.ct-h', h('b', 'Comments'), h('span.cnt'), h('div.grow'), ic('expand')), h('div.ct-b', h('div.av.skel'), h('span', 'Loading…')));
   window.api.comments(cur.id, 'TOP_COMMENTS').then((r) => {
-    if (!cur) return; box.querySelector('.cnt').textContent = r.total || '';
+    if (!cur) return; box.querySelector('.cnt').textContent = /^n\/?a$/i.test(String(r.total || '').trim()) ? '' : (r.total || '');
     const c = r.comments && r.comments[0];
     box.querySelector('.ct-b').replaceChildren(...(c ? [avatar(c.avatar, c.author, 'av s'), h('span', c.text)] : [h('span', 'Add a comment…')]));
   }).catch(() => { box.querySelector('.ct-b').replaceChildren(h('span', 'Comments are turned off or unavailable')); });
