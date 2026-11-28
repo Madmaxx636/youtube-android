@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.3
 
 - Shorts: when YouTube's "what comes next" list is empty (it was, on a real phone) the Shorts tab showed one video and swiping went nowhere. The feed is now built from Shorts search results instead (21 videos, more as you swipe).
 - Offline: lists said "Nothing here yet" without a connection; they now say "You are offline" with Try again, and reload by themselves a moment after the connection returns.
