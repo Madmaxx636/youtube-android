@@ -910,19 +910,35 @@ handlers['m:more'] = async (token) => { const next = pagers.get(token); if (!nex
 // Shorts: a first short to start from (given, or found by searching), then YouTube's own "what comes next" list for it.
 handlers['m:shorts'] = async (seed) => {
   const i = await innertube();
-  let first = seed;
+  let first = seed, srch = null;
+  const shortsOf = (res) => mapNodes(res || []).flatMap((x) => (x.type === 'shorts' ? x.items : [x])).filter((x) => x.id && (x.type === 'video' || x.type === 'short')).map((v) => ({ ...v, type: 'short', isShort: true }));
   if (!first) {
-    const s = mapNodes((await i.search('shorts', { type: 'video', duration: 'short' })).results || []);
-    const sh = s.flatMap((x) => (x.type === 'shorts' ? x.items : [x])).filter((x) => x.id);
-    first = sh[0]?.id;
+    srch = await i.search('shorts', { type: 'video', duration: 'short' });
+    first = shortsOf(srch.results)[0]?.id;
     if (!first) throw new Error('No Shorts found.');
   }
   const seen = new Set();
   const info = await i.getShortsVideoInfo(first);
   const mapEntries = (arr) => dedupe(mapNodes(arr).map((v) => ({ ...v, type: 'short', isShort: true })), seen);
   const items = mapEntries(info.watch_next_feed || []);
-  if (!items.some((x) => x.id === first)) items.unshift({ type: 'short', id: first, title: info.basic_info?.title || '', channel: info.basic_info?.author || '', channelId: info.basic_info?.channel_id || '', thumb: `https://i.ytimg.com/vi/${first}/oardefault.jpg`, views: '', isShort: true });
+  if (!items.some((x) => x.id === first)) items.unshift({ type: 'short', id: first, title: info.basic_info?.title || '', channel: info.basic_info?.author || '', channelId: info.basic_info?.channel_id || '', thumb: `https://i.ytimg.com/vi/${first}/hqdefault.jpg` });
   let given = (info.watch_next_feed || []).length;
+  // YouTube's own "what comes next" list is sometimes empty: then the feed is built from Shorts search results instead.
+  if (items.length < 4) {
+    try {
+      srch = srch || await i.search('shorts', { type: 'video', duration: 'short' });
+      items.push(...dedupe(shortsOf(srch.results), seen));
+      let cur = srch;
+      const spager = () => newPager(async () => {
+        if (!cur.has_continuation) return { items: [], more: null };
+        cur = await cur.getContinuation();
+        const fresh = dedupe(shortsOf(cur.results), seen);
+        return { items: fresh, more: cur.has_continuation ? spager() : null };
+      });
+      console.log('[t] Shorts feed built from search: ' + items.length);
+      return { items, more: spager() };
+    } catch (e) { console.log('[t] Shorts search fallback failed: ' + String(e && e.message || e).slice(0, 100)); }
+  }
   const pager = () => newPager(async () => {
     await info.getWatchNextContinuation();
     const all = info.watch_next_feed || []; const fresh = mapEntries(all.slice(given)); given = all.length;
