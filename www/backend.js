@@ -142,6 +142,16 @@ async function tvPages(i, browseId, maxPages = 3, from = null) {
   }
   return all;
 }
+// How long ago, in minutes, from YouTube's text ("5 hours ago", "Streamed 2 days ago"); null when it names no time (upcoming videos).
+function ageMinutes(t) {
+  const m = /(\d+)\s*(second|minute|hour|day|week|month|year)s?\s+ago/i.exec(String(t || ''));
+  if (!m) return null;
+  return +m[1] * { second: 1 / 60, minute: 1, hour: 60, day: 1440, week: 10080, month: 43200, year: 525600 }[m[2].toLowerCase()];
+}
+// YouTube's subscriptions feed for TV is a ranked mix, not a time line: put the newest uploads first (a stable sort, so ties keep YouTube's order).
+function newestFirst(videos) {
+  return videos.map((v, i) => [v, i, ageMinutes(v.published)]).sort((a, b) => (a[2] == null) - (b[2] == null) || (a[2] ?? 0) - (b[2] ?? 0) || a[1] - b[1]).map((x) => x[0]);
+}
 const histInfos = new Map();
 let perfNow = { data: false, power: false }; // set by the player with each stream request (data saver, power saving)
 const checkId = (id) => { if (!/^[\w-]{11}$/.test(String(id || ''))) throw new Error('Bad video id.'); return id; };
@@ -731,13 +741,13 @@ export const handlers = {
     const [vt, ct] = await Promise.all([tvPages(i, 'FEsubscriptions', 5), tvPages(i, 'FEchannels', 2).catch(() => [])]);
     const channels = ct.map(tileChannel).filter(Boolean);
     const byName = new Map(channels.map((c) => [c.name, c.id]));
-    const videos = tileVideos(vt).map((v) => ({ ...v, channelId: v.channelId || byName.get(v.channel) || '' }));
+    const videos = newestFirst(tileVideos(vt).map((v) => ({ ...v, channelId: v.channelId || byName.get(v.channel) || '' })));
     return { videos, channels, next: vt.next };
   },
   // The next uploads in the subscriptions feed, from where the last load stopped.
   async 'me:subs-more'(cursor) {
     const i = await authed(), vt = await tvPages(i, 'FEsubscriptions', 4, String(cursor));
-    return { videos: tileVideos(vt), next: vt.next };
+    return { videos: newestFirst(tileVideos(vt)), next: vt.next };
   },
   // YouTube's own resume positions for recently watched videos, so every thumbnail can show its progress bar.
   async 'me:progress'() { const i = await authed(); return tileVideos(await tvPages(i, 'FEhistory', 8)).filter((v) => v.watchedPct > 0).map((v) => ({ id: v.id, pct: v.watchedPct })); },

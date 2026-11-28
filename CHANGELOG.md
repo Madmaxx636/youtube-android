@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Subscriptions are sorted newest first. YouTube's TV subscriptions feed is a ranked mix, so a stream from 4 days ago could sit above a video from 50 minutes ago; the feed is now ordered by how long ago each video was published (each page as it loads).
+
 ## 0.2.4
 
 - Playlists: the watch page shows a "playlist" box (title, "3 / 56", what plays next) that opens the whole list with the current video marked; tap any video to jump to it. The Previous button now goes to the previous video in the playlist (it only restarted the video before). "Play all" and "Shuffle" keep the playlist's name.
