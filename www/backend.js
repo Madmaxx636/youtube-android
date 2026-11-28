@@ -1033,6 +1033,7 @@ async function tvStreams(id, quality, perf) {
   // the shell fetches these addresses with the same user agent the request was made with (the "yt_ua" mark is removed there)
   const solve = async (f) => { const u = new URL(await player.decipher(f.url, f.signatureCipher, f.cipher, cache)); u.searchParams.set('yt_ua', 'tv'); return u.toString(); };
   const v = { video: pick.video ? await solve(pick.video) : null, audio: pick.audio ? await solve(pick.audio) : null, via: 'signin' };
+  console.log('[t] sign-in lookup ok in ' + (Date.now() - t0) + ' ms');
   tvState.last = { at: Date.now(), id, ok: true, ms: Date.now() - t0, video: pick.video ? `${pick.video.height || '?'}p ${codecOf(pick.video).split('.')[0]}` : null };
   dlog('info', `sign-in stream for ${id}: ${tvState.last.video || 'audio'} in ${tvState.last.ms} ms`);
   return v;
@@ -1075,7 +1076,7 @@ handlers['yt:stream-run'] = async (id, quality, forceProxy, safe, perf) => {
   let v = null;
   const t0 = Date.now();
   if (engineReady()) { try { v = await ytdlpStreams(id, q, perf); console.log('[t] yt-dlp ' + (v ? 'ok' : 'none') + ' in ' + (Date.now() - t0) + ' ms'); } catch (e) { console.log('[t] yt-dlp failed after ' + (Date.now() - t0) + ' ms: ' + (e && e.message || e)); dlog('warn', 'yt-dlp:', e); } } else console.log('[t] yt-dlp engine not ready');
-  if (!v && acc.read().active && cfg().signinFallback !== false) { try { v = await tvStreams(id, q, perf); } catch (e) { tvState.last = { at: Date.now(), id, ok: false, err: String(e.message || e) }; dlog('warn', 'sign-in lookup:', e); } }
+  if (!v && acc.read().active && cfg().signinFallback !== false) { try { v = await tvStreams(id, q, perf); } catch (e) { tvState.last = { at: Date.now(), id, ok: false, err: String(e.message || e) }; console.log('[t] sign-in lookup failed: ' + String(e && e.message || e).slice(0, 200)); dlog('warn', 'sign-in lookup:', e); } }
   if (!v) v = await pickStreams(id, q);
   resolveCache2.set(key, { v, at: Date.now() }); capMap(resolveCache2, 20);
   return v;
