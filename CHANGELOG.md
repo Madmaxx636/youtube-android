@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Audit fixes: the page can no longer pass yt-dlp options that run programs or read and write files (checked case-insensitively, with a fixed locale so a Turkish-language phone cannot slip one past), the unused permissions (wake lock, notifications, foreground service) are gone, and the display-cutout setting moved to a resource folder for Android 8.1 and newer (lint reported it as an error for Android 8.0). Lint now reports no errors.
+
 - Subscriptions are sorted newest first. YouTube's TV subscriptions feed is a ranked mix, so a stream from 4 days ago could sit above a video from 50 minutes ago; the feed is now ordered by how long ago each video was published (each page as it loads).
 
 ## 0.2.4

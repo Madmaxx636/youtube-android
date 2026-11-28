@@ -104,7 +104,7 @@ final class JscServer {
             String h = head.toString("UTF-8");
             int len = 0; boolean ok = false;
             for (String line : h.split("\r\n")) {
-                String l = line.toLowerCase();
+                String l = line.toLowerCase(java.util.Locale.ROOT);
                 if (l.startsWith("content-length:")) len = Integer.parseInt(line.substring(15).trim());
                 if (l.startsWith("x-token:") && line.substring(8).trim().equals(token)) ok = true;
             }

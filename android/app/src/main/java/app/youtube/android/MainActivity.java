@@ -588,7 +588,7 @@ public class MainActivity extends Activity {
             JSONObject rh = new JSONObject();
             for (Map.Entry<String, List<String>> e : c.getHeaderFields().entrySet()) {
                 if (e.getKey() == null || e.getValue() == null || e.getValue().isEmpty()) continue;
-                String key = e.getKey().toLowerCase();
+                String key = e.getKey().toLowerCase(java.util.Locale.ROOT);
                 if (key.equals("content-encoding") || key.equals("content-length") || key.equals("transfer-encoding")) continue; // the body is already decoded
                 rh.put(key, e.getValue().get(e.getValue().size() - 1));
             }

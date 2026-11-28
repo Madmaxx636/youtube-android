@@ -58,6 +58,13 @@ final class VideoEngine {
                 JSONArray a = new JSONArray(argsJson);
                 if (a.length() < 1) throw new IllegalArgumentException("No address.");
                 YoutubeDLRequest req = new YoutubeDLRequest(a.getString(a.length() - 1));
+                // The page only ever asks for addresses and subtitles: refuse options that could run programs, read or write files, or load other settings.
+                for (int i = 0; i < a.length() - 1; i++) {
+                    String o = a.getString(i).toLowerCase(java.util.Locale.ROOT);
+                    if (o.startsWith("--exec") || o.startsWith("--plugin") || o.startsWith("--config") || o.startsWith("--batch") || o.startsWith("--load-info") || o.startsWith("--cookies")
+                            || o.startsWith("--paths") || o.startsWith("--output") || o.equals("-o") || o.equals("-a") || o.startsWith("--netrc") || o.startsWith("--proxy") || o.startsWith("--ffmpeg") || o.startsWith("--js-runtime") || o.startsWith("--cache-dir"))
+                        throw new IllegalArgumentException("That yt-dlp option is not allowed: " + a.getString(i));
+                }
                 for (int i = 0; i < a.length() - 1; i++) {
                     String o = a.getString(i);
                     if (o.startsWith("-") && i + 1 < a.length() - 1 && !a.getString(i + 1).startsWith("-")) { req.addOption(o, a.getString(i + 1)); i++; }
@@ -110,7 +117,7 @@ final class VideoEngine {
             YoutubeDL.UpdateStatus s = YoutubeDL.getInstance().updateYoutubeDL(app, YoutubeDL.UpdateChannel._STABLE);
             p.edit().putLong("lastUpdate", System.currentTimeMillis()).apply();
             try { version = String.valueOf(YoutubeDL.getInstance().version(app)); } catch (Throwable ignored) { }
-            return s == null ? "unknown" : s.toString().toLowerCase() + " " + version;
+            return s == null ? "unknown" : s.toString().toLowerCase(java.util.Locale.ROOT) + " " + version;
         } catch (Throwable t) {
             AppLog.write("WARN", "engine", "update failed: " + t.getMessage());
             return "failed: " + t.getMessage();
