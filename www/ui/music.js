@@ -320,12 +320,35 @@ function prev() {
 }
 function toggle() { if (!M.now) return; if (E.video.paused) E.video.play().catch(() => {}); else E.video.pause(); }
 function media(t) {
+  notify();
   try {
     if (!navigator.mediaSession) return;
     navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.artist || t.sub || '', album: (t.album && t.album.name) || '', artwork: t.thumb ? [{ src: t.thumb, sizes: '512x512' }] : [] });
     for (const [a, f] of [['play', toggle], ['pause', toggle], ['nexttrack', () => next(false)], ['previoustrack', prev]]) navigator.mediaSession.setActionHandler(a, f);
   } catch {}
 }
+// the notification / lock screen: tell the phone what is playing, and obey its buttons
+let notifT = 0;
+function notify() {
+  clearTimeout(notifT);
+  notifT = setTimeout(() => {
+    try {
+      if (!window.AndroidBridge || !AndroidBridge.musicNotif) return;
+      if (!M.on || !M.now) return;
+      const t = M.now, v = E.video;
+      AndroidBridge.musicNotif(t.title || '', t.artist || t.sub || '', t.thumb || '', !v.paused, v.currentTime || 0, isFinite(v.duration) ? v.duration : 0);
+    } catch {}
+  }, 150);
+}
+window.__mediaCmd = (c) => {
+  if (!M.on || !M.now) return;
+  if (c === 'play') E.video.play().catch(() => {});
+  else if (c === 'pause') E.video.pause();
+  else if (c === 'next') next(false);
+  else if (c === 'prev') prev();
+  else if (c.startsWith('seek:')) E.video.currentTime = parseFloat(c.slice(5)) || 0;
+};
+for (const ev of ['play', 'pause', 'loadedmetadata', 'seeked']) E.video.addEventListener(ev, notify);
 function markRows() { for (const r of root.querySelectorAll('.mrow[data-id]')) { const c = M.now && r.dataset.id === M.now.id; r.classList.toggle('cur', !!c); } }
 
 // ---------- mini player and now playing ----------
@@ -425,6 +448,7 @@ export function leave() {
   if (!M.on) return;
   try { E.video.pause(); E.reset(); E.state.id = null; } catch {}
   M.now = null; M.queue = []; M.idx = -1; closeNow(); paintNow();
+  try { window.AndroidBridge && AndroidBridge.musicNotifOff && AndroidBridge.musicNotifOff(); } catch {}
   M.on = false; document.body.classList.remove('music-on'); root.hidden = true;
   barColors(null);   // the normal app's colours again
   setSetting('musicMode', false);

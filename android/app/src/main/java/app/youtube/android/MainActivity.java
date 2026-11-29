@@ -64,6 +64,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        current = this;
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED);
         root = new FrameLayout(this);
         setContentView(root);
@@ -215,6 +216,13 @@ public class MainActivity extends Activity {
         } else immersive(on);
     }
 
+    private static volatile MainActivity current;
+    /** A button on the notification or lock screen: tell the page. */
+    static void musicCommand(String c) {
+        final MainActivity a = current;
+        if (a != null && a.web != null) a.runOnUiThread(() -> a.web.evaluateJavascript("window.__mediaCmd && window.__mediaCmd('" + c.replace("'", "") + "')", null));
+    }
+
     private volatile boolean pipWanted = false;
 
     private android.app.PictureInPictureParams pipParams(boolean auto) {
@@ -293,6 +301,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (current == this) current = null;
         net.shutdownNow();
         if (web != null) { root.removeView(web); web.destroy(); }
         super.onDestroy();
@@ -329,6 +338,26 @@ public class MainActivity extends Activity {
                 return MediaCache.aheadSeconds(cacheKey(Uri.parse(src)));
             } catch (Throwable t) { return 0; }
         }
+
+        /** What is playing now (the page calls this on every change); the first call starts the background service. */
+        @JavascriptInterface
+        public void musicNotif(final String title, final String artist, final String art, final boolean playing, final double pos, final double dur) {
+            runOnUiThread(() -> {
+                try {
+                    if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 31);
+                    if (MusicService.instance == null) {
+                        if (!playing) return;
+                        startForegroundService(new Intent(MainActivity.this, MusicService.class));
+                    }
+                    final long p = (long) (pos * 1000), d = (long) (dur * 1000);
+                    // the service finishes starting a moment later; hand it the state as soon as it exists
+                    new android.os.Handler(getMainLooper()).postDelayed(() -> { MusicService s = MusicService.instance; if (s != null) s.update(title, artist, art, playing, p, d); }, MusicService.instance == null ? 400 : 0);
+                } catch (Throwable ignored) { }
+            });
+        }
+
+        @JavascriptInterface
+        public void musicNotifOff() { runOnUiThread(() -> { try { stopService(new Intent(MainActivity.this, MusicService.class)); } catch (Throwable ignored) { } }); }
 
         @JavascriptInterface
         public void setPip(final boolean on) { runOnUiThread(() -> setPipWanted(on)); }
