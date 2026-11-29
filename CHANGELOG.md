@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.10
+
+- Fixes 0.2.8 and 0.2.9, which could not start: the thumbnail change in 0.2.8 accidentally removed the helper functions that build the video cards (duration badge, progress bar, the "channel · views · age" line), so the page's scripts failed to load and the app stayed blank. They are back, and the same thumbnails (sddefault, 640x480) are used. **If you installed 0.2.8 or 0.2.9, install this over it.**
+
 ## 0.2.9
 
 - Thumbnails, for real this time: YouTube's 1280x720 pictures (hq720, maxresdefault) are a stale frame for many videos and a grey placeholder for others. Cards now use "sddefault" (640x480), the same picture as the normal one one step larger, which exists for every video, and the normal one when it is missing.
