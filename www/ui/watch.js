@@ -211,6 +211,7 @@ function next(manual) {
   openVideo(n.v, n.kind === 'related' ? null : ctx);
 }
 function onEnded() {
+  if (mode === 'closed') return;   // music mode plays through the same player: no video to follow up
   const n = nextVideo(); const mode_ = setting('autoplayMode');
   if (!n || mode_ === 'off' || (mode_ === 'queue' && n.kind === 'related')) { showCtl(true); return; }
   if (mode === 'mini' || !setting('endScreen')) { next(); return; }

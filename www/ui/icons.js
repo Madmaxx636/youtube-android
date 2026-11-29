@@ -1,6 +1,7 @@
 // Icons on a 24px grid, in the style of the official app. A plain name is filled; a name ending in "-o" is drawn as an outline.
 // A value can be [path, transform] when the shape is a turned copy of another one.
 const FILL = {
+  library: 'M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-2 9.5a2.5 2.5 0 1 1-1-2V7h-3v6.5a2.5 2.5 0 1 1-1-2V5h5v6.5z',
   home: 'M4 21V8.5l8-6 8 6V21h-6v-7h-4v7H4z',
   shorts: 'M17.77 10.32l-1.2-.5L18 9.06a3.74 3.74 0 0 0-3.5-6.62L6 6.94a3.74 3.74 0 0 0 .23 6.74l1.2.49L6 14.93a3.75 3.75 0 0 0 3.5 6.63l8.5-4.5a3.74 3.74 0 0 0-.23-6.74zM10 14.65v-5.3L15 12l-5 2.65z',
   subs: 'M20 8H4V6h16v2zm-2-6H6v2h12V2zm4 10v8c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2v-8c0-1.1.9-2 2-2h16c1.1 0 2 .9 2 2zm-6 4l-6-3.27v6.53L16 16z',

@@ -1107,6 +1107,101 @@ handlers['yt:prefetch-stream'] = (id, q, perf) => {
   prefetchStreamQ.push([id, q, perf || {}]); while (prefetchStreamQ.length > 3) prefetchStreamQ.shift();
   pumpStreamPrefetch(); return true;
 };
+
+// ---------- YouTube Music (music mode): home, explore, search, albums, artists, playlists, up next, lyrics ----------
+// Everything is turned into plain items: { kind: 'song' | 'album' | 'artist' | 'playlist', id, title, sub, thumb, ... } so the page does not care how YouTube Music shapes them.
+const mText = (x) => (x == null ? '' : typeof x === 'string' ? x : typeof x.text === 'string' ? x.text : (x.toString && x.toString() !== '[object Object]' ? x.toString() : ''));
+const mThumb = (it) => {
+  const arr = it.thumbnail?.contents || it.thumbnail || it.thumbnails || [];
+  const u = (Array.isArray(arr) ? arr[arr.length - 1]?.url : '') || '';
+  return fixUrl(u).replace(/=w\d+-h\d+[^&]*$/, '=w544-h544-l90-rj').replace(/=s\d+[^&]*$/, '=s544');
+};
+function mapMusicItem(it) {
+  if (!it || typeof it !== 'object') return null;
+  const t = it.item_type || '', ty = it.type || '';
+  const col = (n) => mText(it.flex_columns?.[n]?.title);
+  const artists = (it.artists || []).map((a) => ({ name: a.name, id: a.channel_id || a.id || '' })).filter((a) => a.name);
+  const author = it.author?.name || mText(it.author) || '';
+  let id = it.id || it.video_id || it.endpoint?.payload?.videoId || it.endpoint?.payload?.browseId || '';
+  let kind = '';
+  if (t === 'song' || t === 'video' || ty === 'MusicResponsiveListItem' && /^[\w-]{11}$/.test(id) && it.endpoint?.metadata?.page_type == null && !/^(MPRE|UC|VL|PL|OLAK)/.test(id)) kind = 'song';
+  if (t === 'album' || /^MPRE/.test(id)) kind = 'album';
+  if (t === 'artist' || /^UC[\w-]{20,}$/.test(id)) kind = 'artist';
+  if (t === 'playlist' || /^(VL|PL|OLAK|RD)/.test(id)) kind = 'playlist';
+  if (!kind && /^[\w-]{11}$/.test(id)) kind = 'song';
+  if (!kind || !id) return null;
+  if (kind === 'playlist') id = id.replace(/^VL/, '');
+  const title = mText(it.title) || mText(it.name) || col(0);
+  const album = it.album ? { name: it.album.name, id: it.album.id || '' } : null;
+  let sub = mText(it.subtitle);
+  if (!sub && kind === 'song') sub = [artists.map((a) => a.name).join(', ') || author, album?.name].filter(Boolean).join(' • ');
+  if (!sub && it.year) sub = String(it.year);
+  if (kind === 'artist' && !title) return null;
+  const dur = it.duration?.text || (typeof it.duration === 'string' ? it.duration : '') || (it.duration?.seconds ? String(Math.floor(it.duration.seconds / 60)) + ':' + String(it.duration.seconds % 60).padStart(2, '0') : '');
+  return { kind, video: t === 'video', id, title: title || (kind === 'artist' ? col(0) : ''), sub, thumb: mThumb(it), artists, artist: artists[0]?.name || author || '', artistId: artists[0]?.id || it.author?.channel_id || '', album, duration: dur, explicit: Array.isArray(it.badges) && it.badges.some((b) => /explicit/i.test((b && (b.label || b.icon_type)) || '')) };
+}
+const mItems = (arr) => (arr || []).map(mapMusicItem).filter(Boolean);
+const mSections = (secs) => (secs || []).map((sec) => ({ title: mText(sec.header?.title) || mText(sec.title) || '', sub: mText(sec.header?.strapline), items: mItems(sec.contents || sec.items || []) })).filter((x) => x.items.length);
+
+const musicHomeCache = new Map();
+handlers['mu:home'] = async (chip) => {
+  const i = await innertube();
+  let h = await i.music.getHomeFeed();
+  const chips = (h.header?.chips || []).map((c) => mText(c.text)).filter(Boolean);
+  if (chip) { try { h = await h.applyFilter(chip); } catch (e) { console.log('[t] music chip failed: ' + String(e && e.message || e).slice(0, 80)); } }
+  return { chips, sections: mSections(h.sections) };
+};
+handlers['mu:explore'] = async () => {
+  const x = await (await innertube()).music.getExplore();
+  return { sections: mSections(x.sections) };
+};
+handlers['mu:search'] = async (q, filter) => {
+  const i = await innertube();
+  const r = await i.music.search(String(q), filter ? { type: filter } : {});
+  const sections = [];
+  for (const sec of r.contents || []) {
+    const items = mItems(sec.contents || []);
+    if (!items.length) continue;
+    sections.push({ title: mText(sec.header?.title) || (sec.type === 'MusicCardShelf' ? 'Top result' : ''), items });
+  }
+  return { sections };
+};
+handlers['mu:album'] = async (id) => {
+  const a = await (await innertube()).music.getAlbum(String(id));
+  const hd = a.header || {};
+  const tracks = mItems(a.contents).map((t) => ({ ...t, thumb: t.thumb || mThumb(hd), artist: t.artist || mText(hd.author?.name) || '', album: { name: mText(hd.title), id } }));
+  return { id, title: mText(hd.title), sub: [mText(hd.subtitle)].filter(Boolean).join(''), artist: hd.author?.name || '', artistId: hd.author?.channel_id || '', thumb: mThumb(hd), description: mText(hd.description), second: mText(hd.second_subtitle), tracks };
+};
+handlers['mu:artist'] = async (id) => {
+  const a = await (await innertube()).music.getArtist(String(id));
+  const hd = a.header || {};
+  return { id, name: mText(hd.title), thumb: mThumb(hd), sub: mText(hd.subscription_button?.subscriber_count) || mText(hd.subtitle) || '', description: mText(hd.description), sections: mSections(a.sections) };
+};
+handlers['mu:playlist'] = async (id) => {
+  const i = await innertube();
+  let pl = await i.music.getPlaylist(String(id));
+  const hd = pl.header || {};
+  let tracks = mItems(pl.contents);
+  for (let n = 0; n < 8 && pl.has_continuation; n++) { try { pl = await pl.getContinuation(); tracks = tracks.concat(mItems(pl.contents)); } catch { break; } }
+  return { id, title: mText(hd.title), sub: [mText(hd.author?.name) || mText(hd.subtitle), mText(hd.second_subtitle)].filter(Boolean).join(' • '), thumb: mThumb(hd), description: mText(hd.description), tracks };
+};
+// What plays after a song: YouTube Music's own radio for it.
+handlers['mu:upnext'] = async (videoId, playlistId) => {
+  checkId(videoId);
+  const q = await (await innertube()).music.getUpNext(videoId, playlistId || undefined);
+  const items = (q.contents || []).map((x) => {
+    const id = x.video_id || x.id; if (!id) return null;
+    const art = (x.artists || []).map((a) => ({ name: a.name, id: a.channel_id || '' })).filter((a) => a.name);
+    const th = x.thumbnail?.contents || x.thumbnail || x.thumbnails || [];
+    return { kind: 'song', id, title: mText(x.title), sub: art.map((a) => a.name).join(', ') || mText(x.artist), thumb: fixUrl(th[th.length - 1]?.url || '').replace(/=w\d+-h\d+[^&]*$/, '=w544-h544-l90-rj'), artists: art, artist: art[0]?.name || '', artistId: art[0]?.id || '', album: null, duration: x.duration?.text || '' };
+  }).filter(Boolean);
+  return { items };
+};
+handlers['mu:lyrics'] = async (videoId) => {
+  checkId(videoId);
+  try { const l = await (await innertube()).music.getLyrics(videoId); return { text: mText(l?.description) || '', source: mText(l?.footer) || '' }; } catch { return { text: '', source: '' }; }
+};
+
 const baseStream = handlers['yt:stream'];
 handlers['yt:stream-run'] = async (id, quality, forceProxy, safe, perf) => {
   checkId(id);

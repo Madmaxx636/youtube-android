@@ -11,7 +11,7 @@ export const logo = () => h('button.logo', { 'aria-label': 'YouTube', onclick: (
 export function topBar(o = {}) {
   const bell = h('button.ib.bell', { 'aria-label': 'Notifications', onclick: () => app.openNotifications() }, ic('bell'));
   const wideSearch = h('button.sbox', { onclick: () => app.search('') }, ic('search'), h('span', 'Search'));
-  return h('div.bar', o.left || logo(), h('div.grow'), wideSearch, h('div.grow.w'), h('button.ib', { 'aria-label': 'Cast', onclick: () => app.toast('No Cast devices found') }, ic('cast')), bell,
+  return h('div.bar', o.left || logo(), h('div.grow'), wideSearch, h('div.grow.w'), h('button.ib.musicbtn', { 'aria-label': 'Music mode', onclick: () => app.musicMode() }, ic('music')), h('button.ib', { 'aria-label': 'Cast', onclick: () => app.toast('No Cast devices found') }, ic('cast')), bell,
     h('button.ib.srch', { 'aria-label': 'Search', onclick: () => app.search('') }, ic('search')), o.right);
 }
 export const CHIPS = ['Music', 'Gaming', 'Live', 'News', 'Podcasts', 'Cooking', 'Technology', 'Sports', 'Movies', 'Comedy', 'Science', 'Travel', 'Fitness', 'Art', 'Cars'];

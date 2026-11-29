@@ -6,6 +6,7 @@ import * as ov from './overlay.js';
 import { createHome } from './screens/home.js';
 import * as watch from './watch.js';
 import * as E from './engine.js';
+import * as music from './music.js';
 import { createShorts, openShortById } from './screens/shorts.js';
 import { signIn, accountMenu, bugReport } from './screens/account.js';
 import { openSettings } from './screens/settings.js';
@@ -28,6 +29,7 @@ export async function start() {
     search: (q, run) => (run ? showResults(q) : openSearch(q)),
     videoMenu: (v) => ov.menu([{ icon: 'queue', label: 'Add to queue', onclick: () => { queue.items.push(v); ov.toast('Added to queue'); } }, { icon: 'clock', label: 'Save to Watch later', onclick: () => watch.saveMenu(v) }, { icon: 'save', label: 'Save to playlist', onclick: () => watch.saveMenu(v) }, { icon: 'download', label: 'Download', onclick: () => ov.toast('Downloads are not available yet') }, { icon: 'share', label: 'Share', onclick: () => { try { window.AndroidBridge.share('https://youtu.be/' + v.id); } catch {} } }]),
     openShorts: (id) => openShortById(id), createMenu: () => ov.menu([{ icon: 'shorts', label: 'Create a Short', onclick: () => ov.toast('Creating videos is not available in this app') }, { icon: 'videos', label: 'Upload a video', onclick: () => ov.toast('Uploading is not available in this app') }, { icon: 'live', label: 'Go live', onclick: () => ov.toast('Going live is not available in this app') }]),
+    musicMode: () => music.toggleMode(),
     openUrl: (u) => { try { window.AndroidBridge.openExternal(u); } catch {} },
   });
   nav.registerRoot('home', createHome);
@@ -35,8 +37,9 @@ export async function start() {
   nav.registerRoot('subs', createSubs);
   nav.registerRoot('you', createYou);
   watch.init();
+  music.init();
   window.__app = app; import('./engine.js').then((E) => (window.__E = E));
-  window.__ui = { back: nav.back, openVideoId: (id) => app.openVideoId(id), wantsPip: () => !!(S.settings.pip && app.watchState && app.watchState().mode === 'full' && !E.video.paused) };
+  window.__ui = { back: () => (music.active() ? music.back() : nav.back()), openVideoId: (id) => app.openVideoId(id), wantsPip: () => !!(S.settings.pip && !music.active() && app.watchState && app.watchState().mode === 'full' && !E.video.paused) };
   // The shell must decide at the moment you leave the app, so tell it ahead of time whether a picture-in-picture window is wanted.
   let pipSent = null;
   const pipTell = () => { const w = window.__ui.wantsPip(); if (w !== pipSent) { pipSent = w; try { window.AndroidBridge && AndroidBridge.setPip && AndroidBridge.setPip(w); } catch {} } };

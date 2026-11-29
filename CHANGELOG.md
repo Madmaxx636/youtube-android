@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Music mode (in progress, first milestone): a music-note button in the top bar turns the whole app into a YouTube Music style app until you switch back with the "Video" button. Home (with a "Listen again" shelf, category chips and the four-row "song mixes" columns), Explore, Library (liked songs and playlists when signed in), search with Songs / Videos / Albums / Artists / Playlists, album, playlist and artist pages, a mini player, a now-playing screen (artwork, seek bar, shuffle, repeat, like), the queue ("Up next", fed by YouTube Music's own radio), lyrics and related songs. The sound is audio only through the same player and read-ahead as videos. Music mode is remembered across restarts. Checked in a test copy of the app (tools/rig); sound itself still has to be checked on a phone.
+
 ## 0.2.10
 
 - Fixes 0.2.8 and 0.2.9, which could not start: the thumbnail change in 0.2.8 accidentally removed the helper functions that build the video cards (duration badge, progress bar, the "channel · views · age" line), so the page's scripts failed to load and the app stayed blank. They are back, and the same thumbnails (sddefault, 640x480) are used. **If you installed 0.2.8 or 0.2.9, install this over it.**
