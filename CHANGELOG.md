@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Thumbnails (fix for 0.2.7): the 1280x720 "hq720" picture is a grey placeholder for many older videos and a frame YouTube picked for others. Cards now ask for the uploader's own full-size thumbnail (maxresdefault) and fall back to the normal original when a video has none or YouTube answers with its small placeholder.
+
 ## 0.2.7
 
 - Sharper thumbnails: lists carry 480x360 pictures (with black bars) or 320x180 ones, which looked soft stretched across a phone; cards, rows and History now load the 1280x720 version of the same picture and fall back to the original when a video has no large one. Not used in Data saver or Battery saver. The signed small pictures that search results and playlist covers carry (360x202 and the like) are replaced by the plain 1280x720 address too.

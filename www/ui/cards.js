@@ -5,30 +5,26 @@ import { S, progress } from './state.js';
 import * as engine from './engine.js';
 
 export const thumbOf = (id) => (id ? `https://i.ytimg.com/vi/${id}/mqdefault.jpg` : '');
-// Lists usually carry small pictures (480x360 with black bars, or 320x180); the 1280x720 version of the same picture is sharp on a phone screen.
-// It is skipped when saving data or power, and the original is used when YouTube has no large one for a video.
+// Lists usually carry small pictures (480x360 with black bars, or 320x180); the uploader's own full-size thumbnail (maxresdefault, up to 1280x720) is sharp on a phone.
+// (hq720 is not used: for many videos it is a grey placeholder or a frame YouTube picked.) Skipped when saving data or power.
+// A video with no full-size one gets a grey 120x90 placeholder (or a 404): then the normal original is used.
+const YT_VI = /^(https:\/\/i\.ytimg\.com\/vi\/[\w-]{11}\/)(?:default|mqdefault|hqdefault|sddefault|hq720|maxresdefault)\.jpg(?:\?.*)?$/;
 export function sharpThumb(url, id) {
   if (S.settings.dataSaver || S.settings.powerSaver) return url || thumbOf(id);
-  const m = /^(https:\/\/i\.ytimg\.com\/vi\/[\w-]{11}\/)(?:default|mqdefault|hqdefault|sddefault|hq720|maxresdefault)\.jpg(?:\?.*)?$/.exec(url || '');
-  if (m) return m[1] + 'hq720.jpg';
-  return url || (id ? `https://i.ytimg.com/vi/${id}/hq720.jpg` : '');
+  const m = YT_VI.exec(url || '');
+  if (m) return m[1] + 'maxresdefault.jpg';
+  return url || (id ? `https://i.ytimg.com/vi/${id}/maxresdefault.jpg` : '');
 }
 export function sharpImg(url, id, attrs = {}) {
   const want = sharpThumb(url, id), img = h('img', { src: want, ...attrs });
-  const back = url && url !== want ? url : thumbOf(id);
-  if (back && back !== want) img.onerror = () => { img.onerror = null; img.src = back; };
+  const m = YT_VI.exec(url || '');
+  const back = m ? m[1] + 'hqdefault.jpg' : (url && url !== want ? url : id ? `https://i.ytimg.com/vi/${id}/hqdefault.jpg` : '');
+  if (back && back !== want) {
+    const fall = () => { img.onerror = null; img.onload = null; img.src = back; };
+    img.onerror = fall;
+    img.onload = () => { if (img.src === want && img.naturalWidth <= 320 && img.naturalHeight <= 180) fall(); };
+  }
   return img;
-}
-export const meta = (v) => [v.channel, v.views, v.published].filter(Boolean).join(' · ');
-const live = (v) => (v.badges || []).includes('LIVE');
-function badge(v) {
-  if (live(v)) return h('span.badge.live', ic('live'), 'LIVE');
-  if ((v.badges || []).includes('UPCOMING')) return h('span.badge', 'UPCOMING');
-  return v.duration ? h('span.badge', v.duration) : null;
-}
-function bar(v) {
-  const p = progress.get(v.id); const pct = Math.max(v.watchedPct || 0, p ? p.pct : 0);
-  return pct > 1 ? h('span.prog', h('i', { style: { width: Math.min(100, pct) + '%' } })) : null;
 }
 export function videoCard(v, o = {}) {
   const th = h('div.th', sharpImg(v.thumb, v.id, { loading: 'lazy', decoding: 'async', alt: '', draggable: 'false' }), badge(v), bar(v));
