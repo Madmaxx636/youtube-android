@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Thumbnails, for real this time: YouTube's 1280x720 pictures (hq720, maxresdefault) are a stale frame for many videos and a grey placeholder for others. Cards now use "sddefault" (640x480), the same picture as the normal one one step larger, which exists for every video, and the normal one when it is missing.
+
 ## 0.2.8
 
 - Thumbnails (fix for 0.2.7): the 1280x720 "hq720" picture is a grey placeholder for many older videos and a frame YouTube picked for others. Cards now ask for the uploader's own full-size thumbnail (maxresdefault) and fall back to the normal original when a video has none or YouTube answers with its small placeholder.

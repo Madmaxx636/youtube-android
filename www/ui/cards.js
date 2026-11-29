@@ -5,15 +5,15 @@ import { S, progress } from './state.js';
 import * as engine from './engine.js';
 
 export const thumbOf = (id) => (id ? `https://i.ytimg.com/vi/${id}/mqdefault.jpg` : '');
-// Lists usually carry small pictures (480x360 with black bars, or 320x180); the uploader's own full-size thumbnail (maxresdefault, up to 1280x720) is sharp on a phone.
-// (hq720 is not used: for many videos it is a grey placeholder or a frame YouTube picked.) Skipped when saving data or power.
-// A video with no full-size one gets a grey 120x90 placeholder (or a 404): then the normal original is used.
+// Lists usually carry small pictures (480x360 with black bars, or 320x180); sddefault is the same picture at 640x480 and exists for every video.
+// (maxresdefault and hq720 are NOT used: for many videos they are a stale frame YouTube picked, not the uploader's thumbnail, or a grey placeholder.)
+// Skipped when saving data or power. A missing one comes as a small grey placeholder (or a 404): then the normal original is used.
 const YT_VI = /^(https:\/\/i\.ytimg\.com\/vi\/[\w-]{11}\/)(?:default|mqdefault|hqdefault|sddefault|hq720|maxresdefault)\.jpg(?:\?.*)?$/;
 export function sharpThumb(url, id) {
   if (S.settings.dataSaver || S.settings.powerSaver) return url || thumbOf(id);
   const m = YT_VI.exec(url || '');
-  if (m) return m[1] + 'maxresdefault.jpg';
-  return url || (id ? `https://i.ytimg.com/vi/${id}/maxresdefault.jpg` : '');
+  if (m) return m[1] + 'sddefault.jpg';
+  return url || (id ? `https://i.ytimg.com/vi/${id}/sddefault.jpg` : '');
 }
 export function sharpImg(url, id, attrs = {}) {
   const want = sharpThumb(url, id), img = h('img', { src: want, ...attrs });
@@ -22,7 +22,7 @@ export function sharpImg(url, id, attrs = {}) {
   if (back && back !== want) {
     const fall = () => { img.onerror = null; img.onload = null; img.src = back; };
     img.onerror = fall;
-    img.onload = () => { if (img.src === want && img.naturalWidth <= 320 && img.naturalHeight <= 180) fall(); };
+    img.onload = () => { if (img.src === want && img.naturalWidth <= 320) fall(); };
   }
   return img;
 }
