@@ -1,8 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
-- Music mode (in progress, first milestone): a music-note button in the top bar turns the whole app into a YouTube Music style app until you switch back with the "Video" button. Home (with a "Listen again" shelf, category chips and the four-row "song mixes" columns), Explore, Library (liked songs and playlists when signed in), search with Songs / Videos / Albums / Artists / Playlists, album, playlist and artist pages, a mini player, a now-playing screen (artwork, seek bar, shuffle, repeat, like), the queue ("Up next", fed by YouTube Music's own radio), lyrics and related songs. The sound is audio only through the same player and read-ahead as videos. Music mode is remembered across restarts. Checked in a test copy of the app (tools/rig); sound itself still has to be checked on a phone.
+- Music mode: a music-note button in the top bar turns the whole app into a YouTube Music style app until you switch back with the Video button (it remembers your choice). Home with category chips and "Listen again", Explore, Library (your playlists and liked songs when signed in), search grouped into Songs, Videos, Albums, Artists and Playlists, album, playlist and artist pages with Play and Shuffle, a mini player and a now-playing screen (seek bar, shuffle, repeat, like), an Up next queue that keeps filling from YouTube Music's radio, lyrics, and related songs. It plays audio only.
+- Music keeps playing with the screen off, and a notification with the cover, title and previous / play / next buttons appears (also on the lock screen). Android 13 and newer asks for notification permission the first time.
+- This build has not been tested on a phone for audio yet; if a song does not play or the notification misbehaves, please say so.
 
 ## 0.2.10
 
