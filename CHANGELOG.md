@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.8
 
 - Thumbnails (fix for 0.2.7): the 1280x720 "hq720" picture is a grey placeholder for many older videos and a frame YouTube picked for others. Cards now ask for the uploader's own full-size thumbnail (maxresdefault) and fall back to the normal original when a video has none or YouTube answers with its small placeholder.
 
