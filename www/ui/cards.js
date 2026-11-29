@@ -26,6 +26,17 @@ export function sharpImg(url, id, attrs = {}) {
   }
   return img;
 }
+export const meta = (v) => [v.channel, v.views, v.published].filter(Boolean).join(' · ');
+const live = (v) => (v.badges || []).includes('LIVE');
+function badge(v) {
+  if (live(v)) return h('span.badge.live', ic('live'), 'LIVE');
+  if ((v.badges || []).includes('UPCOMING')) return h('span.badge', 'UPCOMING');
+  return v.duration ? h('span.badge', v.duration) : null;
+}
+function bar(v) {
+  const p = progress.get(v.id); const pct = Math.max(v.watchedPct || 0, p ? p.pct : 0);
+  return pct > 1 ? h('span.prog', h('i', { style: { width: Math.min(100, pct) + '%' } })) : null;
+}
 export function videoCard(v, o = {}) {
   const th = h('div.th', sharpImg(v.thumb, v.id, { loading: 'lazy', decoding: 'async', alt: '', draggable: 'false' }), badge(v), bar(v));
   const more = h('button.ib.more', { 'aria-label': 'More options', onclick: (e) => { e.stopPropagation(); app.videoMenu(v); } }, ic('more'));
