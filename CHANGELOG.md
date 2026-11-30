@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.1
 
 - Comments are more reliable: a dropped connection is retried, "Show more" keeps its place when it fails, an empty answer from YouTube is asked a second way, and videos with comments turned off say so instead of showing an error.
 - Tapping a channel (its picture or name) on the video screen, or opening a playlist or search from it, now shrinks the player to its bar and shows the page. Before, the page opened hidden behind the full-size player.
