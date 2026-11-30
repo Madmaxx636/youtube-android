@@ -57,7 +57,7 @@ export function channelRow(c) {
   const sub = h('button.pill.sub', 'Subscribe');
   app.bindSubscribe && app.bindSubscribe(sub, c.id);
   return h('article.crow', { onclick: () => app.openChannel(c.id) }, avatar(c.thumb || c.avatar, c.name, 'av xl'),
-    h('div.txt', h('h3', c.name), h('p.meta', [c.handle, c.subs].filter(Boolean).join(' · ')), c.desc && h('p.meta.desc', c.desc)), sub);
+    h('div.txt', h('h3', c.name), h('p.meta', [c.handle, c.subs].filter(Boolean).join(' · ')), c.desc && !/^n\/?a$/i.test(String(c.desc).trim()) && h('p.meta.desc', c.desc)), sub);
 }
 export function shortCard(s) {
   return h('div.sc', { onclick: () => app.openShorts(s.id, s._list) }, h('img', { src: s.thumb, loading: 'lazy', alt: '', draggable: 'false' }),
