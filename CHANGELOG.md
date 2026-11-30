@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fixes a crash in music mode: with the screen off, when a song ended and the next began, Android refused to let the music service update its notification and closed the app (so the music stopped). The service now stays in the foreground while music mode is on, and a refused notification update can no longer take the app down. Tested on a phone: four song changes in a row with the screen off, app still running.
+
 ## 0.4.1
 
 - Comments are more reliable: a dropped connection is retried, "Show more" keeps its place when it fails, an empty answer from YouTube is asked a second way, and videos with comments turned off say so instead of showing an error.

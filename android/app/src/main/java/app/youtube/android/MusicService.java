@@ -101,7 +101,7 @@ public class MusicService extends Service {
         Notification.Builder b = new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_media_play)
                 .setContentTitle(title.isEmpty() ? "Music" : title).setContentText(artist)
-                .setLargeIcon(cover).setOngoing(playing).setShowWhen(false)
+                .setLargeIcon(cover).setOngoing(true).setShowWhen(false)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setContentIntent(PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE))
                 .addAction(new Notification.Action.Builder(android.R.drawable.ic_media_previous, "Previous", act("prev", 1)).build())
@@ -109,9 +109,14 @@ public class MusicService extends Service {
                 .addAction(new Notification.Action.Builder(android.R.drawable.ic_media_next, "Next", act("next", 3)).build())
                 .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0, 1, 2));
         Notification n = b.build();
-        if (Build.VERSION.SDK_INT >= 29) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
-        else startForeground(ID, n);
-        if (!playing) stopForeground(Service.STOP_FOREGROUND_DETACH);   // paused: the notification stays but can be swiped away
+        // The service stays in the foreground for as long as music mode is on. (Leaving the foreground when paused made the next update, at the end of
+        // a song with the screen off, count as a start from the background, which Android refuses with an exception that closed the app.)
+        try {
+            if (Build.VERSION.SDK_INT >= 29) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+            else startForeground(ID, n);
+        } catch (Throwable t) {
+            try { getSystemService(NotificationManager.class).notify(ID, n); } catch (Throwable ignored) { }   // never let a notification take the app down
+        }
     }
 
     @Override
