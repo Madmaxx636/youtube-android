@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
 - You can now rearrange the bottom tabs, the buttons at the top, the buttons under a video and the category chips on Home: Settings, Customize layout, then the arrows beside each item. The change shows at once, and "Reset to the usual order" puts everything back.
 - In a video, the page now stops above the phone's three system buttons instead of running underneath them (full screen is unchanged).
