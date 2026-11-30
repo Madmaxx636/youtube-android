@@ -4,6 +4,7 @@ import { app } from '../app.js';
 import { S, setting, setSetting, localHistory, searches } from '../state.js';
 import { page, push, pop } from '../nav.js';
 import { pick, toast, confirmDialog } from '../overlay.js';
+import { GROUPS, orderOf, defaults, applyLayout } from '../layout.js';
 
 const sw = (key, invert) => { const on = () => (invert ? !setting(key) : !!setting(key)); const el = h('span.sw' + (on() ? '.on' : ''), h('i')); el.toggle = async () => { await setSetting(key, invert ? on() : !on()); el.classList.toggle('on', on()); }; return el; };
 function row({ icon, title, sub, onclick, toggle, trailing }) {
@@ -22,6 +23,7 @@ export function openSettings() {
     b.append(
       row({ icon: 'you', title: S.account ? S.account.name : 'Sign in', sub: S.account ? 'Switch account or sign out' : 'Sync your history, playlists and subscriptions', onclick: () => (S.account ? app.accountMenu() : app.signIn()) }),
       row({ icon: 'settings', title: 'General', sub: 'Appearance, start page', onclick: general }),
+      row({ icon: 'tune', title: 'Customize layout', sub: 'Order of the tabs and buttons', onclick: customize }),
       row({ icon: 'play', title: 'Autoplay', sub: 'Play the next video automatically', toggle: { key: 'autoplayMode', invert: false }, onclick: null }),
       row({ icon: 'tune', title: 'Video quality preferences', sub: 'Resolution, codec, frame rate', onclick: quality }),
       row({ icon: 'cc', title: 'Captions', sub: 'Show captions by default', onclick: captions }),
@@ -31,6 +33,25 @@ export function openSettings() {
       row({ icon: 'info', title: 'About', sub: 'Version, video engine, bug report', onclick: about }));
     // Autoplay is stored as a mode; the switch flips between "endless" and "off"
     const ap = b.querySelector('.srow2:nth-child(3) .sw'); if (ap) { ap.classList.toggle('on', setting('autoplayMode') !== 'off'); ap.parentNode.onclick = async () => { const m = setting('autoplayMode') === 'off' ? 'endless' : 'off'; await setSetting('autoplayMode', m); ap.classList.toggle('on', m !== 'off'); }; }
+  });
+}
+function customize() {
+  sub('Customize layout', (b) => {
+    for (const g of Object.keys(GROUPS)) {
+      const box = h('div.reorder');
+      const draw = () => {
+        const names = Object.fromEntries(GROUPS[g].items), order = orderOf(g);
+        box.replaceChildren(...order.map((id, i) => h('div.srow2.ro', h('span.lbl', h('b', names[id])),
+          h('button.ib.mv', { 'aria-label': 'Move up', disabled: i === 0, onclick: () => move(i, -1) }, '▲'), h('button.ib.mv', { 'aria-label': 'Move down', disabled: i === order.length - 1, onclick: () => move(i, 1) }, '▼'))));
+      };
+      const move = async (i, d) => {
+        const o = orderOf(g); [o[i], o[i + d]] = [o[i + d], o[i]];
+        setSetting('layout', { ...(setting('layout') || {}), [g]: o }); applyLayout(); draw();
+      };
+      draw();
+      b.append(section(GROUPS[g].title), h('p.rnote', GROUPS[g].note), box);
+    }
+    b.append(row({ icon: 'tune', title: 'Reset to the usual order', onclick: async () => { await setSetting('layout', {}); applyLayout(); toast('Order reset'); pop(); customize(); } }));
   });
 }
 function general() {

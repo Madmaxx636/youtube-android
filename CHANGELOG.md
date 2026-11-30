@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- You can now rearrange the bottom tabs, the buttons at the top, the buttons under a video and the category chips on Home: Settings, Customize layout, then the arrows beside each item. The change shows at once, and "Reset to the usual order" puts everything back.
+- In a video, the page now stops above the phone's three system buttons instead of running underneath them (full screen is unchanged).
+
 - Music mode's Library is now your real YouTube Music library when you are signed in: Liked music (all of it, 90 songs at a time with a Show more button), your playlists, the albums you saved, and your artists. Before, it showed your ordinary video playlists.
 
 ## 0.3.0

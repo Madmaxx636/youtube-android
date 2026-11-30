@@ -1,4 +1,5 @@
 // Video cards, Shorts shelves, playlist and channel rows, chips, and the endless feed.
+import { place } from './layout.js';
 import { h, ic, avatar, fmtDur, channelLookup } from './dom.js';
 import { app } from './app.js';
 import { S, progress } from './state.js';
@@ -70,7 +71,7 @@ export function shortsShelf(it) {
 export function chips(list, sel, onPick, o = {}) {
   const row = h('div.chips');
   if (o.explore) row.appendChild(h('button.chip.ico', { 'aria-label': 'Explore', onclick: o.explore }, ic('compass')));
-  list.forEach((c) => row.appendChild(h('button.chip' + (c === sel ? '.sel' : ''), { onclick: (e) => { row.querySelectorAll('.chip.sel').forEach((x) => x.classList.remove('sel')); e.currentTarget.classList.add('sel'); onPick(c); } }, c)));
+  list.forEach((c) => row.appendChild(h('button.chip' + (c === sel ? '.sel' : ''), { style: o.group ? place(o.group, c) : null, onclick: (e) => { row.querySelectorAll('.chip.sel').forEach((x) => x.classList.remove('sel')); e.currentTarget.classList.add('sel'); onPick(c); } }, c)));
   return row;
 }
 export function renderItem(it, o = {}) {

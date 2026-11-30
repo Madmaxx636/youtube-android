@@ -1,4 +1,5 @@
 // The frame of the app: pages in a stack per tab, the bottom bar (phone) or rail (tablet), and the back button.
+import { place } from './layout.js';
 import { h, ic } from './dom.js';
 import { S, on, barColors, ensureSubs } from './state.js';
 import { app } from './app.js';
@@ -22,12 +23,12 @@ export function mount(app_) {
 function drawBars() {
   for (const bar of [bnav, rail]) {
     bar.replaceChildren(...TABS.map(([id, label, f, o]) => {
-      if (id === 'create') return h('button.nv.create', { 'aria-label': 'Create', onclick: () => app.createMenu() }, ic('plus-o'));
+      if (id === 'create') return h('button.nv.create', { 'aria-label': 'Create', style: place('tabs', 'create'), onclick: () => app.createMenu() }, ic('plus-o'));
       const icn = id === 'you' && S.account ? h('img.nv-av', { src: S.account.avatar, alt: '' }) : h('span.nvi', ic(f), ic(o));
-      return h('button.nv' + (id === tab ? '.on' : ''), { dataset: { tab: id }, onclick: () => switchTab(id) }, icn, h('span.nl', label));
+      return h('button.nv' + (id === tab ? '.on' : ''), { dataset: { tab: id }, style: place('tabs', id), onclick: () => switchTab(id) }, icn, h('span.nl', label));
     }));
   }
-  if (rail.firstChild && rail.querySelector('.create')) rail.insertBefore(rail.querySelector('.create'), rail.firstChild);
+  if (rail.firstChild && rail.querySelector('.create')) { rail.insertBefore(rail.querySelector('.create'), rail.firstChild); rail.querySelector('.create').style.order = '-1'; }
 }
 export function page(opts = {}) {
   const scroller = h('div.scroll'); const hdr = opts.hdr ? h('header.hdr', opts.hdr) : null;

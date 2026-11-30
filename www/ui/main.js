@@ -1,5 +1,6 @@
 import { h } from './dom.js';
 import { app } from './app.js';
+import { applyLayout } from './layout.js';
 import { S, loadState, applyTheme, measure, on, queue } from './state.js';
 import * as nav from './nav.js';
 import * as ov from './overlay.js';
@@ -15,7 +16,7 @@ import { createSubs, createYou, openPlaylist, openChannel, openNotifications, op
 
 export async function start() {
   const root = document.getElementById('app');
-  await loadState();
+  await loadState(); applyLayout();
   readAhead(); applyTheme(); measure();
   window.addEventListener('resize', measure);
   // focusing a text box must not slide the fixed layout up: keep the frame itself from scrolling

@@ -1,4 +1,5 @@
 // The watch page: player with controls, details, comments, suggested videos, the mini player and full screen.
+import { place } from './layout.js';
 import { h, ic, fmtDur, fmtCount, avatar, linkify, clamp, dateText } from './dom.js';
 import { app } from './app.js';
 import { S, on, setting, setSetting, ratings, isSubscribed, setSubscribed, ensureSubs, localHistory, progress, queue, barColors } from './state.js';
@@ -79,7 +80,7 @@ function geom(p) {
 }
 function applyP(p) {
   if (!el) return; const g = geom(p); el.classList.toggle('dragging', p > 0 && p < 1);
-  const top = p * (g.H - g.nav - g.sab - g.mh), height = g.H + (g.mh - g.H) * p;
+  const top = p * (g.H - g.nav - g.sab - g.mh), full = g.H - g.sab, height = full + (g.mh - full) * p;   // the full player stops above the system buttons
   el.style.top = top + 'px'; el.style.height = height + 'px'; el.style.bottom = 'auto';
   const miniW = S.wide ? 360 : g.W, pw = g.W + (g.W * 0 + (S.wide ? 0 : 100 - g.W)) * p;
   const ph = (g.sat + g.ph) + (g.mh - (g.sat + g.ph)) * p;
@@ -267,11 +268,11 @@ function renderDetails() {
   const mine = ratings.get(cur.id);
   const subBtn = h('button.sub'); bindSubscribe(subBtn, info.channelId || cur.channelId);
   const actions = h('div.actions',
-    h('div.seg', h('button.act' + (mine === 'like' ? '.on' : ''), { onclick: () => rate('like') }, ic(mine === 'like' ? 'likeOn' : 'like'), likes ? h('span', likes) : null), h('button.act.dis' + (mine === 'dislike' ? '.on' : ''), { 'aria-label': 'Dislike', onclick: () => rate('dislike') }, ic(mine === 'dislike' ? 'dislikeOn' : 'dislike'))),
-    h('button.act', { onclick: share }, ic('share'), h('span', 'Share')),
-    h('button.act', { onclick: () => toast('Downloads are not available yet') }, ic('download'), h('span', 'Download')),
-    h('button.act', { onclick: () => saveMenu(cur) }, ic('save'), h('span', 'Save')),
-    h('button.act', { onclick: () => toast('Clips are not available in this app') }, ic('clip'), h('span', 'Clip')));
+    h('div.seg', { style: place('acts', 'like') }, h('button.act' + (mine === 'like' ? '.on' : ''), { onclick: () => rate('like') }, ic(mine === 'like' ? 'likeOn' : 'like'), likes ? h('span', likes) : null), h('button.act.dis' + (mine === 'dislike' ? '.on' : ''), { 'aria-label': 'Dislike', onclick: () => rate('dislike') }, ic(mine === 'dislike' ? 'dislikeOn' : 'dislike'))),
+    h('button.act', { style: place('acts', 'share'), onclick: share }, ic('share'), h('span', 'Share')),
+    h('button.act', { style: place('acts', 'download'), onclick: () => toast('Downloads are not available yet') }, ic('download'), h('span', 'Download')),
+    h('button.act', { style: place('acts', 'save'), onclick: () => saveMenu(cur) }, ic('save'), h('span', 'Save')),
+    h('button.act', { style: place('acts', 'clip'), onclick: () => toast('Clips are not available in this app') }, ic('clip'), h('span', 'Clip')));
   const sections = [
     h('div.w-title', { onclick: openDescription }, h('h1', info.title || cur.title)),
     h('div.w-sub', { onclick: openDescription }, [views, info.published ? (info.relative || info.published) : cur.published].filter(Boolean).join('  '), tags ? '  ' + tags : '', h('b', '  …more')),
