@@ -1,7 +1,7 @@
 // Backend for the Android app. It runs inside the page (the Android shell has no Node), talks to YouTube with youtubei.js,
 // and sends every network request through the native bridge so the browser's cross-origin rules do not get in the way.
 // Most of the code below is the desktop app's main process, kept as close to it as possible.
-import { Innertube, Constants, Utils, Platform, Player } from './lib/youtubei.js';
+import { Innertube, Constants, Utils, Platform, Player, YT } from './lib/youtubei.js';
 
 // The library logs the whole page objects it cannot read, and a browser keeps those alive for its console, which used up the page's memory.
 try { Utils.Log.setLevel(Utils.Log.Level.NONE); } catch {}
@@ -502,6 +502,26 @@ function pumpPrefetch() {
     videoInfo(id).catch(() => {}).finally(() => { prefetching--; pumpPrefetch(); });
   }
 }
+// The first page of comments. youtubei.js builds the comments request token itself, and for some videos YouTube answers that with an empty page
+// ("The comments page did not have any content"). The website instead takes the token from the watch page, so that is the second way to ask.
+async function firstComments(i, id, sort) {
+  const newest = sort === 'NEWEST_FIRST';
+  let lastErr;
+  for (let n = 0; n < 2; n++) {   // a dropped connection is common enough to ask once more
+    try { return await i.getComments(id, newest ? 'NEWEST_FIRST' : 'TOP_COMMENTS'); }
+    catch (e) { lastErr = e; if (!/fetch failed|Failed to fetch|ECONN|ETIMEDOUT|socket|network/i.test(String(e && (e.message || e)))) break; await new Promise((r) => setTimeout(r, 500)); }
+  }
+  try {
+    const nx = await i.actions.execute('/next', { videoId: id, parse: false });
+    const s = JSON.stringify(nx.data);
+    let tok = newest ? /"title":"Newest first"[\s\S]{0,800}?"token":"([^"]+)"/.exec(s)?.[1] : null;
+    if (!tok) tok = /"sectionIdentifier":"comment-item-section"[\s\S]{0,4000}?"token":"([^"]+)"/.exec(s)?.[1];
+    if (!tok) throw new Error(/isn.t available|unavailable/i.test(s) ? 'This video is not available.' : 'Comments are turned off for this video.');
+    const res = await i.actions.execute('/next', { continuation: tok });
+    return new YT.Comments(i.actions, res.data);
+  } catch (e2) { throw e2; }
+}
+
 export const handlers = {
   async 'yt:home'(seeds) {
     // Signed in: your real recommendations from the TV home page.
@@ -546,9 +566,11 @@ export const handlers = {
     let feed, first = false;
     if (cont) {
       const prev = commentFeeds.get(cont); if (!prev) throw new Error('That list expired. Reload the comments.');
-      commentFeeds.delete(cont); feed = await prev.getContinuation();
+      // the list stays available until the next page has really arrived, so "Try again" after a dropped connection still works
+      for (let n = 0; ; n++) { try { feed = await prev.getContinuation(); break; } catch (e) { if (n >= 1 || !/fetch failed|Failed to fetch|ECONN|ETIMEDOUT|socket|network/i.test(String(e && e.message))) throw e; await new Promise((r) => setTimeout(r, 500)); } }
+      commentFeeds.delete(cont);
     } else {
-      feed = await (await innertube()).getComments(id, sort === 'NEWEST_FIRST' ? 'NEWEST_FIRST' : 'TOP_COMMENTS'); first = true;
+      feed = await firstComments(await innertube(), id, sort); first = true;
     }
     let more = null;
     if (feed.has_continuation) { more = crypto.randomBytes(6).toString('hex'); commentFeeds.set(more, feed); capMap(commentFeeds, 30); }

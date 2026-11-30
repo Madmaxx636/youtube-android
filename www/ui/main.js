@@ -33,6 +33,8 @@ export async function start() {
     musicMode: () => music.toggleMode(),
     openUrl: (u) => { try { window.AndroidBridge.openExternal(u); } catch {} },
   });
+  // Opening a channel, list or search from the full-size player: the player shrinks to its bar first, or the page would open hidden behind it.
+  for (const k of ['openChannel', 'openPlaylist', 'openNotifications', 'openExplore', 'openHistory', 'search']) { const f = app[k]; app[k] = (...a) => { try { watch.minimize(); } catch {} return f(...a); }; }
   nav.registerRoot('home', createHome);
   nav.registerRoot('shorts', createShorts);
   nav.registerRoot('subs', createSubs);

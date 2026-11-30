@@ -257,7 +257,7 @@ function setCaptions(on) { if (!on || !info) return; const t = (info.captionTrac
 // ---------- the page below the player ----------
 function renderShell() {
   wd.replaceChildren(h('div.w-main', h('div.w-title', h('h1', cur.title || ' ')), h('div.w-sub', [cur.views, cur.published].filter(Boolean).join('  ') || ' '),
-    h('div.w-ch', avatar(cur.channelThumb, cur.channel, 'av', cur.channelId), h('div.w-chn', h('b', cur.channel || ' '), h('span', ' ')))));
+    h('div.w-ch', avatar(cur.channelThumb, cur.channel, 'av', cur.channelId), h('div.w-chn', { onclick: () => cur && cur.channelId && app.openChannel(cur.channelId) }, h('b', cur.channel || ' '), h('span', ' ')))));
   wd.scrollTop = 0; drawTitle();
 }
 const num = (n) => (n == null || n === '' ? '' : typeof n === 'number' || /^\d+$/.test(String(n)) ? fmtCount(+n) : String(n));
@@ -369,11 +369,12 @@ function openPlaylistSheet() {
 // ---------- comments ----------
 function commentsTeaser() {
   const box = h('button.cteaser', { onclick: openComments }, h('div.ct-h', h('b', 'Comments'), h('span.cnt'), h('div.grow'), ic('expand')), h('div.ct-b', h('div.av.skel'), h('span', 'Loading…')));
-  window.api.comments(cur.id, 'TOP_COMMENTS').then((r) => {
+  const id0 = cur.id, ask = (n) => window.api.comments(id0, 'TOP_COMMENTS').catch((e) => (n < 1 && !/turned off|not available/i.test(String(e && e.message)) ? new Promise((r) => setTimeout(r, 900)).then(() => ask(n + 1)) : Promise.reject(e)));   // one more try when the first fails
+  ask(0).then((r) => {
     if (!cur) return; box.querySelector('.cnt').textContent = /^n\/?a$/i.test(String(r.total || '').trim()) ? '' : (r.total || '');
     const c = r.comments && r.comments[0];
     box.querySelector('.ct-b').replaceChildren(...(c ? [avatar(c.avatar, c.author, 'av s'), h('span', c.text)] : [h('span', 'Add a comment…')]));
-  }).catch(() => { box.querySelector('.ct-b').replaceChildren(h('span', 'Comments are turned off or unavailable')); });
+  }).catch((e) => { box.querySelector('.ct-b').replaceChildren(h('span', /turned off|not available/i.test(String(e && e.message)) ? 'Comments are turned off for this video' : 'Could not load comments. Tap to try again')); });
   return box;
 }
 function openComments() {
@@ -385,7 +386,7 @@ function openComments() {
   const body2 = sh.body;
   async function load(reset) {
     if (busy) return; busy = true; if (reset) { list.replaceChildren(h('div.empty', 'Loading…')); more = null; }
-    try { const r = await window.api.comments(id, sort, reset ? null : more); if (reset) list.replaceChildren(); more = r.more; for (const c of r.comments) list.appendChild(commentView(c)); if (reset && !r.comments.length) list.replaceChildren(h('div.empty', 'No comments yet.')); } catch (e) { list.replaceChildren(h('div.empty', e.message)); }
+    try { const r = await window.api.comments(id, sort, reset ? null : more); if (reset) list.replaceChildren(); more = r.more; for (const c of r.comments) list.appendChild(commentView(c)); if (reset && !r.comments.length) list.replaceChildren(h('div.empty', 'No comments yet.')); } catch (e) { const off = /turned off|not available/i.test(String(e && e.message)); if (reset || off) list.replaceChildren(h('div.empty', off ? 'Comments are turned off for this video.' : 'Could not load comments (' + String(e && e.message || e).slice(0, 80) + ')')); if (!reset && !off) toast('Could not load more comments. Try again'); }
     moreEl.replaceChildren(more ? h('button.pill', { onclick: () => load(false) }, 'Show more comments') : ''); busy = false;
   }
   load(true);
