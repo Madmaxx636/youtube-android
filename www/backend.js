@@ -1202,6 +1202,32 @@ handlers['mu:lyrics'] = async (videoId) => {
   try { const l = await (await innertube()).music.getLyrics(videoId); return { text: mText(l?.description) || '', source: mText(l?.footer) || '' }; } catch { return { text: '', source: '' }; }
 };
 
+// Your real music library. The sign-in (TV client) can read it: "FEmusic_library_landing" lists Liked Music, playlists, albums and artists.
+// The tiles' own contentId is unreliable here (Liked Music reports a video id), so the real address is taken from the tile's browse command.
+handlers['mu:library'] = async () => {
+  const i = await authed();
+  const tiles = await tvPages(i, 'FEmusic_library_landing', 3);
+  const out = { liked: null, playlists: [], albums: [], artists: [] }, seen = new Set();
+  for (const t of tiles) {
+    const bid = t.onSelectCommand?.browseEndpoint?.browseId || '';
+    if (!bid || seen.has(bid)) continue; seen.add(bid);
+    const title = rt(t.metadata?.tileMetadataRenderer?.title), lines = tileLines(t).flat(), thumb = tileThumb(t);
+    if (bid === 'VLLM') out.liked = { kind: 'playlist', id: 'LM', auth: true, title: 'Liked music', sub: lines.find((x) => /songs?$/.test(x)) || lines.join(' • '), thumb };
+    else if (/^VLOLAK/.test(bid)) out.albums.push({ kind: 'playlist', id: bid.slice(2), title, sub: lines.join(' • '), thumb });
+    else if (/^VL/.test(bid)) out.playlists.push({ kind: 'playlist', id: bid.slice(2), auth: true, title, sub: lines.filter((x) => !/views?/.test(x)).join(' • ') || 'Playlist', thumb });
+    else if (/^UC[\w-]{22}$/.test(bid)) out.artists.push({ kind: 'artist', id: bid, title, sub: lines.join(' • ') || 'Artist', thumb });
+  }
+  return out;
+};
+// The songs of one of your own lists (Liked Music, or a private or unlisted playlist) through the sign-in.
+handlers['mu:private'] = async (id, cursor) => {
+  id = String(id || ''); if (!/^[\w-]{2,64}$/.test(id)) throw new Error('Bad playlist id.');
+  const i = await authed();
+  const tiles = await tvPages(i, 'VL' + id, 6, cursor ? String(cursor) : null), vids = tileVideos(tiles);
+  return { id, next: tiles.next || '', title: id === 'LM' ? 'Liked music' : '', sub: '', thumb: vids[0]?.thumb || '',
+    tracks: vids.map((v) => ({ kind: 'song', id: v.id, title: v.title, sub: v.channel, artist: v.channel, artistId: v.channelId, thumb: v.thumb, duration: v.duration, artists: v.channel ? [{ name: v.channel, id: v.channelId }] : [], album: null })) };
+};
+
 const baseStream = handlers['yt:stream'];
 handlers['yt:stream-run'] = async (id, quality, forceProxy, safe, perf) => {
   checkId(id);

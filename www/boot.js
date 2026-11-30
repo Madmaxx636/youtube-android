@@ -59,7 +59,7 @@ window.api = {
   authStatus: () => call('auth:status'), authBegin: () => call('auth:begin'), authCancel: () => call('auth:cancel'), authSwitch: (id) => call('auth:switch', id),
   authRemove: (id) => call('auth:remove', id), authChannels: () => call('auth:channels'), authSetChannel: (t, n) => call('auth:setChannel', t, n),
   onAuth: (cb) => on('auth', cb),
-  muHome: (c) => call('mu:home', c), muExplore: () => call('mu:explore'), muSearch: (q, f) => call('mu:search', q, f), muAlbum: (id) => call('mu:album', id), muArtist: (id) => call('mu:artist', id), muPlaylist: (id) => call('mu:playlist', id), muUpNext: (v, p) => call('mu:upnext', v, p), muLyrics: (v) => call('mu:lyrics', v),
+  muHome: (c) => call('mu:home', c), muExplore: () => call('mu:explore'), muSearch: (q, f) => call('mu:search', q, f), muAlbum: (id) => call('mu:album', id), muArtist: (id) => call('mu:artist', id), muPlaylist: (id) => call('mu:playlist', id), muUpNext: (v, p) => call('mu:upnext', v, p), muLyrics: (v) => call('mu:lyrics', v), muLibrary: () => call('mu:library'), muPrivate: (id, c) => call('mu:private', id, c),
   mHome: (c, s) => call('m:home', c, s), mSearch: (q, f) => call('m:search', q, f), mMore: (t) => call('m:more', t), mShorts: (s) => call('m:shorts', s),
   meSubs: () => call('me:subs'), meSubsMore: (c) => call('me:subs-more', c), meHistory: () => call('me:history'), mePlaylists: () => call('me:playlists'),
   rate: (id, k) => call('me:rate', id, k), subscribe: (c, o) => call('me:subscribe', c, o), postComment: (id, t) => call('me:comment', id, t),

@@ -161,13 +161,24 @@ function libraryPage() {
     host.replaceChildren(skeleton(4));
     const recent = ls.get('mrecent', []);
     const parts = [];
-    parts.push(h('div.mlist', h('div.mrow', { onclick: () => openPlaylist({ id: 'LL', title: 'Liked songs', sub: 'Auto playlist' }) }, h('div.mth.liked', ic('likeOn')), h('div.mtx', h('b', 'Liked songs'), h('span', 'Auto playlist')))));
-    if (recent.length) parts.push(shelf({ title: 'Recently played', items: recent.slice(0, 20) }, { cards: true }));
-    try {
-      const pls = await api().mePlaylists();
-      const items = pls.filter((p) => !['LL', 'WL'].includes(p.id)).map((p) => ({ kind: 'playlist', id: p.id, title: p.title, sub: p.meta || 'Playlist', thumb: p.thumb }));
-      if (items.length) parts.push(shelf({ title: 'Playlists', items }, { cards: true }));
-    } catch (e) { parts.push(failure(e, run)); }
+    let lib = null, libErr = null;
+    try { lib = await api().muLibrary(); } catch (e) { libErr = e; }
+    if (lib) {
+      const liked = lib.liked || { kind: 'playlist', id: 'LM', auth: true, title: 'Liked music', sub: 'Auto playlist' };
+      parts.push(h('div.mlist', h('div.mrow', { onclick: () => openPlaylist(liked) }, h('div.mth.liked', ic('likeOn')), h('div.mtx', h('b', 'Liked music'), h('span', liked.sub || 'Auto playlist')))));
+      if (recent.length) parts.push(shelf({ title: 'Recently played', items: recent.slice(0, 20) }, { cards: true }));
+      if (lib.playlists.length) parts.push(shelf({ title: 'Playlists', items: lib.playlists }, { cards: true }));
+      if (lib.albums.length) parts.push(shelf({ title: 'Albums', items: lib.albums }, { cards: true }));
+      if (lib.artists.length) parts.push(shelf({ title: 'Artists', items: lib.artists }, { cards: true }));
+    } else {   // the music library could not be read: fall back to the ordinary playlists
+      parts.push(h('div.mlist', h('div.mrow', { onclick: () => openPlaylist({ id: 'LL', title: 'Liked songs', sub: 'Auto playlist' }) }, h('div.mth.liked', ic('likeOn')), h('div.mtx', h('b', 'Liked songs'), h('span', 'Auto playlist')))));
+      if (recent.length) parts.push(shelf({ title: 'Recently played', items: recent.slice(0, 20) }, { cards: true }));
+      try {
+        const pls = await api().mePlaylists();
+        const items = pls.filter((p) => !['LL', 'WL'].includes(p.id)).map((p) => ({ kind: 'playlist', id: p.id, title: p.title, sub: p.meta || 'Playlist', thumb: p.thumb }));
+        if (items.length) parts.push(shelf({ title: 'Playlists', items }, { cards: true }));
+      } catch (e) { parts.push(failure(libErr || e, run)); }
+    }
     host.replaceChildren(...parts);
   };
   run(); pg.reload = run; on('account', () => { if (M.on) run(); });
@@ -203,6 +214,7 @@ function openPlaylist(seed) {
   const pg = headerPage(seed.title || '', seed.thumb, seed.sub || '');
   const host = h('div.mhost'); pg.body.append(host); push(pg);
   fill(host, async () => {
+    if (seed.auth) return api().muPrivate(seed.id);
     if (seed.id === 'LL' || seed.id === 'WL') {
       const r = await api().playlist(seed.id);
       return { title: r.title || seed.title, sub: r.total ? r.total + ' songs' : '', thumb: (r.videos[0] && r.videos[0].thumb) || '', tracks: r.videos.map((v) => ({ kind: 'song', id: v.id, title: v.title, sub: v.channel, thumb: v.thumb, artist: v.channel, artistId: v.channelId || '', artists: [], album: null, duration: v.duration || '' })) };
@@ -211,9 +223,23 @@ function openPlaylist(seed) {
   }, (a) => {
     pg.head.querySelector('h1').textContent = a.title || seed.title || '';
     const cover = pg.head.querySelector('.mcover img'); if (a.thumb && cover) { cover.classList.remove('noimg'); cover.src = a.thumb; }
-    const p = pg.head.querySelector('p') || pg.head.appendChild(h('p')); p.textContent = a.sub || '';
+    const p = pg.head.querySelector('p') || pg.head.appendChild(h('p')); p.textContent = seed.auth && seed.sub ? seed.sub : (a.sub || '');
     const songs = a.tracks.filter((t) => t.kind === 'song');
-    return [actions(songs), h('div.mlist', songs.map((t) => songRow(t, songs, { dur: true }))), a.description ? h('p.mdesc', a.description) : null];
+    const list = h('div.mlist', songs.map((t) => songRow(t, songs, { dur: true })));
+    const out = [actions(songs), list, a.description ? h('p.mdesc', a.description) : null];
+    if (seed.auth && a.next) {   // long lists of your own come in pieces: a button reads the next one into the same queue
+      let cursor = a.next;
+      const more = h('button.mpill.more', { onclick: async () => {
+        more.disabled = true; more.textContent = 'Loading…';
+        try {
+          const r = await api().muPrivate(seed.id, cursor); const have = new Set(songs.map((x) => x.id));
+          for (const t of r.tracks.filter((x) => !have.has(x.id))) { songs.push(t); list.append(songRow(t, songs, { dur: true })); }
+          cursor = r.next; if (!cursor) more.remove(); else { more.disabled = false; more.textContent = 'Show more'; }
+        } catch (e) { more.disabled = false; more.textContent = 'Try again'; }
+      } }, 'Show more');
+      out.splice(2, 0, h('div.mmorewrap', more));
+    }
+    return out;
   });
 }
 function openArtist(seed) {
