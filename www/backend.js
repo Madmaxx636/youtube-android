@@ -1133,16 +1133,15 @@ handlers['yt:prefetch-stream'] = (id, q, perf) => {
 // ---------- YouTube Music (music mode): home, explore, search, albums, artists, playlists, up next, lyrics ----------
 // Everything is turned into plain items: { kind: 'song' | 'album' | 'artist' | 'playlist', id, title, sub, thumb, ... } so the page does not care how YouTube Music shapes them.
 const mText = (x) => (x == null ? '' : typeof x === 'string' ? x : typeof x.text === 'string' ? x.text : (x.toString && x.toString() !== '[object Object]' ? x.toString() : ''));
-const mThumb = (it) => {
-  const arr = it.thumbnail?.contents || it.thumbnail || it.thumbnails || [];
-  const u = (Array.isArray(arr) ? arr[arr.length - 1]?.url : '') || '';
-  return fixUrl(u).replace(/=w\d+-h\d+[^&]*$/, '=w544-h544-l90-rj').replace(/=s\d+[^&]*$/, '=s544');
-};
+// The biggest picture offered (lists are not always smallest-first), asked for at a size that stays sharp on the big now-playing artwork.
+const mBest = (arr) => { arr = Array.isArray(arr) ? arr.filter((t) => t && t.url) : []; if (!arr.length) return ''; return arr.reduce((a, b) => ((b.width || 0) >= (a.width || 0) ? b : a)).url; };
+const mUp = (u) => fixUrl(u || '').replace(/=w\d+-h\d+[^&]*$/, '=w1080-h1080-l90-rj').replace(/=s\d+[^&]*$/, '=s1080');
+const mThumb = (it) => mUp(mBest(it.thumbnail?.contents || it.thumbnail || it.thumbnails || []));
 function mapMusicItem(it) {
   if (!it || typeof it !== 'object') return null;
   const t = it.item_type || '', ty = it.type || '';
   const col = (n) => mText(it.flex_columns?.[n]?.title);
-  const artists = (it.artists || []).map((a) => ({ name: a.name, id: a.channel_id || a.id || '' })).filter((a) => a.name);
+  const artists = (it.artists || it.authors || []).map((a) => ({ name: a.name, id: a.channel_id || a.id || '' })).filter((a) => a.name);
   const author = it.author?.name || mText(it.author) || '';
   let id = it.id || it.video_id || it.endpoint?.payload?.videoId || it.endpoint?.payload?.browseId || '';
   let kind = '';
@@ -1157,10 +1156,11 @@ function mapMusicItem(it) {
   const album = it.album ? { name: it.album.name, id: it.album.id || '' } : null;
   let sub = mText(it.subtitle);
   if (!sub && kind === 'song') sub = [artists.map((a) => a.name).join(', ') || author, album?.name].filter(Boolean).join(' • ');
+  if (!sub && kind === 'song') sub = col(1).split(' • ').filter((x) => !/^(song|video|episode)$/i.test(x) && !/views?$|plays?$|^\d+:\d+$/.test(x)).join(' • ');   // (videos name their channel only in the second column)
   if (!sub && it.year) sub = String(it.year);
   if (kind === 'artist' && !title) return null;
   const dur = it.duration?.text || (typeof it.duration === 'string' ? it.duration : '') || (it.duration?.seconds ? String(Math.floor(it.duration.seconds / 60)) + ':' + String(it.duration.seconds % 60).padStart(2, '0') : '');
-  return { kind, video: t === 'video', id, title: title || (kind === 'artist' ? col(0) : ''), sub, thumb: mThumb(it), artists, artist: artists[0]?.name || author || '', artistId: artists[0]?.id || it.author?.channel_id || '', album, duration: dur, explicit: Array.isArray(it.badges) && it.badges.some((b) => /explicit/i.test((b && (b.label || b.icon_type)) || '')) };
+  return { kind, video: t === 'video', id, title: title || (kind === 'artist' ? col(0) : ''), sub, thumb: mThumb(it), artists, artist: artists[0]?.name || author || (sub || '').split(' • ')[0] || '', artistId: artists[0]?.id || it.author?.channel_id || '', album, duration: dur, explicit: Array.isArray(it.badges) && it.badges.some((b) => /explicit/i.test((b && (b.label || b.icon_type)) || '')) };
 }
 const mItems = (arr) => (arr || []).map(mapMusicItem).filter(Boolean);
 const mSections = (secs) => (secs || []).map((sec) => ({ title: mText(sec.header?.title) || mText(sec.title) || '', sub: mText(sec.header?.strapline), items: mItems(sec.contents || sec.items || []) })).filter((x) => x.items.length);
@@ -1221,7 +1221,7 @@ handlers['mu:upnext'] = async (videoId, playlistId) => {
     const id = x.video_id || x.id; if (!id) return null;
     const art = (x.artists || []).map((a) => ({ name: a.name, id: a.channel_id || '' })).filter((a) => a.name);
     const th = x.thumbnail?.contents || x.thumbnail || x.thumbnails || [];
-    return { kind: 'song', id, title: mText(x.title), sub: art.map((a) => a.name).join(', ') || mText(x.artist), thumb: fixUrl(th[th.length - 1]?.url || '').replace(/=w\d+-h\d+[^&]*$/, '=w544-h544-l90-rj'), artists: art, artist: art[0]?.name || '', artistId: art[0]?.id || '', album: null, duration: x.duration?.text || '' };
+    return { kind: 'song', id, title: mText(x.title), sub: art.map((a) => a.name).join(', ') || mText(x.artist), thumb: mUp(mBest(th)), artists: art, artist: art[0]?.name || '', artistId: art[0]?.id || '', album: null, duration: x.duration?.text || '' };
   }).filter(Boolean);
   return { items };
 };

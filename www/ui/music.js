@@ -22,12 +22,29 @@ export const playing = () => M.on && !E.video.paused;
 // ---------- small pieces ----------
 const logoSvg = '<svg viewBox="0 0 24 24" width="30" height="30"><circle cx="12" cy="12" r="12" fill="#f03"/><circle cx="12" cy="12" r="7.2" fill="none" stroke="#fff" stroke-width="1.4"/><path d="M10 8.6v6.8l5.6-3.4z" fill="#fff"/></svg>';
 const logo = () => h('div.mlogo', h('span', { html: logoSvg }), h('b', 'Music'));
-function pic(url, cls = '') {
-  const im = h('img' + (cls ? '.' + cls : ''), { alt: '', loading: 'lazy', decoding: 'async', draggable: 'false' });
-  if (url) { im.src = url; im.onerror = () => { im.removeAttribute('src'); im.classList.add('noimg'); }; } else im.classList.add('noimg');
+// Artwork at a size that stays sharp where it is shown: video thumbnails go to their full-size versions (max resolution for the big
+// artwork, 640x480 elsewhere) and Google-hosted covers are asked for at the size needed. Each step falls back to the next if it is missing.
+const YTVI = /^https:\/\/i\d?\.ytimg\.com\/vi(?:_webp)?\/([\w-]{11})\//;
+function artUrls(url, big) {
+  if (!url) return [];
+  const m = YTVI.exec(url); if (m) { const b = 'https://i.ytimg.com/vi/' + m[1] + '/'; return big ? [b + 'maxresdefault.jpg', b + 'sddefault.jpg', b + 'hqdefault.jpg', url] : [b + 'sddefault.jpg', b + 'hqdefault.jpg', url]; }
+  if (/googleusercontent\.com|ggpht\.com/.test(url)) { const n = big ? 1080 : 400; return [url.replace(/=w\d+-h\d+[^&]*$/, `=w${n}-h${n}-l90-rj`).replace(/=s\d+[^&]*$/, '=s' + n), url]; }
+  return [url];
+}
+function loadArt(im, url, big) {
+  const list = artUrls(url, big); let k = 0;
+  im.dataset.art = url || '';
+  const next = () => { if (k >= list.length) { im.removeAttribute('src'); im.classList.add('noimg'); return; } im.classList.remove('noimg'); im.src = list[k++]; };
+  im.onerror = next;
+  im.onload = () => { if (im.naturalWidth <= 120 && k < list.length && YTVI.test(im.src)) next(); };   // (a missing video picture can come back as a 120px grey placeholder)
+  if (list.length) next(); else im.classList.add('noimg');
+}
+function pic(url, cls = '', big = false) {
+  const im = h('img' + (cls ? '.' + cls : ''), { alt: '', loading: big ? 'eager' : 'lazy', decoding: 'async', draggable: 'false' });
+  loadArt(im, url, big);
   return im;
 }
-const setPic = (img, url) => { if (!img || img.getAttribute('src') === url) return; img.classList.remove('noimg'); if (url) img.src = url; else { img.removeAttribute('src'); img.classList.add('noimg'); } };
+const setPic = (img, url, big = true) => { if (!img || img.dataset.art === (url || '')) return; loadArt(img, url, big); };
 const byline = (it) => it.sub || [it.artist, it.album && it.album.name].filter(Boolean).join(' • ');
 const cover = (it) => (DL.items.get(it.id) && DL.items.get(it.id).cover) || it.thumb;
 function skeleton(n = 6) { return h('div.mskel', Array.from({ length: n }, () => h('div.mrow.sk', h('div.mth'), h('div.mtx', h('i'), h('i.s'))))); }
@@ -410,7 +427,7 @@ function detailBar(pg, title, extra) {
   return pg;
 }
 function hero(pg, o) {   // the artwork-led header of album and playlist pages
-  const bg = h('div.mhbg'), art = h('div.mhart', pic(o.thumb)), title = h('h1', o.title || ''), desc = h('p.mhdesc'), meta = h('p.mhmeta', o.sub || '');
+  const bg = h('div.mhbg'), art = h('div.mhart', pic(o.thumb, '', true)), title = h('h1', o.title || ''), desc = h('p.mhdesc'), meta = h('p.mhmeta', o.sub || '');
   const acts = h('div.mhact'), right = h('div.mhright');
   pg.body.append(h('div.mhero', bg, art, title, desc, meta, h('div.mhrow', acts, h('div.grow'), right)));
   return { bg, art, title, desc, meta, acts, right };
@@ -486,7 +503,7 @@ function openArtist(seed) {
   const pg = newPage({ cls: 'detail.artist' });
   let top = [];
   detailBar(pg, '', [h('button.mib', { 'aria-label': 'More', onclick: () => menu([{ icon: 'share', label: 'Share', onclick: () => share('https://music.youtube.com/channel/' + seed.id) }], { title: seed.title }) }, ic('more'))]);
-  const bg = h('div.marbg', pic(seed.thumb)), name = h('h1', seed.title || ''), sub = h('p'), row = h('div.mhrow');
+  const bg = h('div.marbg', pic(seed.thumb, '', true)), name = h('h1', seed.title || ''), sub = h('p'), row = h('div.mhrow');
   pg.body.append(h('div.marhero', bg, h('div.marshade'), h('div.martx', name, sub)), row);
   const host = h('div.mhost'); pg.body.append(host); push(pg);
   fill(host, () => api().muArtist(seed.id), (a) => {
@@ -605,7 +622,7 @@ function buildMini() {
 }
 let NP = null;
 function buildNow() {
-  const art = h('div.nart', pic('')), title = h('h2'), artist = h('p'), seek = h('input.nseek', { type: 'range', min: 0, max: 1000, value: 0, 'aria-label': 'Seek' });
+  const art = h('div.nart', pic('', '', true)), title = h('h2'), artist = h('p'), seek = h('input.nseek', { type: 'range', min: 0, max: 1000, value: 0, 'aria-label': 'Seek' });
   const tcur = h('span', '0:00'), tdur = h('span', '0:00');
   const bShuf = h('button.mib', { 'aria-label': 'Shuffle', onclick: () => { M.shuffle = !M.shuffle; if (M.shuffle && M.queue.length > 2) { const rest = M.queue.slice(M.idx + 1).sort(() => Math.random() - 0.5); M.queue = [...M.queue.slice(0, M.idx + 1), ...rest]; refreshQueue(); } paintNow(); } }, ic('shuffle'));
   const bPrev = h('button.mib.big', { 'aria-label': 'Previous', onclick: prev }, ic('prev'));
@@ -656,7 +673,7 @@ function paintNow() {
   const playingNow = !E.video.paused;
   miniEl.hidden = !t; root.classList.toggle('has-mini', !!t);
   if (t) {
-    setPic(miniEl.querySelector('.mth img'), cover(t));
+    setPic(miniEl.querySelector('.mth img'), cover(t), false);
     miniEl.querySelector('.mtx b').textContent = t.title; miniEl.querySelector('.mtx span').textContent = t.artist || t.sub || '';
     setPic(NP.art.querySelector('img'), cover(t));
     nowEl.querySelector('.nbg').style.backgroundImage = t.thumb ? `url("${cover(t)}")` : '';

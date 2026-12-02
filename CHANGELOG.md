@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Sharper artwork in music mode: songs that come from music videos used a small wide video picture (400×225) stretched into the big square artwork. The now-playing artwork and the album, playlist and artist headers now use the full-size picture (falling back step by step if it is missing), lists use 640×480, and album covers are asked for at the size they are shown. Checked on a phone: no blurry pictures left on Home, Search, Library, album, artist or now playing.
+- Songs from music videos now show the artist (it was blank under the title on the player).
+
 ## 0.6.0
 
 - Music mode redone after the current YouTube Music app:
