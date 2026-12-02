@@ -275,7 +275,7 @@ function homePage() {
   const pg = newPage({ top: h('div.mtophost', topBar(), chipsHost) });
   pg.body.append(host);
   const run = () => fill(host, () => api().muHome(chip), (r) => {
-    chipsHost.replaceChildren(...r.chips.map((c) => h('button.mchip' + (c === chip ? '.on' : ''), { onclick: () => { chip = chip === c ? '' : c; run(); } }, c)));
+    chipsHost.replaceChildren(...r.chips.map((c) => h('button.mchip' + (c === chip ? '.on' : ''), { onclick: () => { if (/podcast/i.test(c)) return openExploreTile('podcasts', c); chip = chip === c ? '' : c; run(); } }, c)));
     const recent = ls.get('mrecent', []), out = [];
     if (recent.length && !chip) out.push(listenAgain(recent.slice(0, 12)));
     out.push(...r.sections.map((s) => shelf(s, { playAll: s.items.every((i) => i.kind === 'song') })));
@@ -307,7 +307,7 @@ function searchTab() {
 function openExploreTile(k, label) {
   const pg = detailBar(newPage({ cls: 'plain' }), label); const host = h('div.mhost'); pg.body.append(h('h1.mbig', label), host); push(pg);
   if (k === 'moods') {
-    fill(host, () => api().muHome(''), (r) => h('div.mmoods', r.chips.map((c, i) => h('button.mmood', { style: `--c:${['#ff4e45', '#3ea6ff', '#ffcc00', '#2ba640', '#9c27b0', '#ff7a00', '#00bfa5', '#e91e63'][i % 8]}`, onclick: () => openMood(c) }, c))));
+    fill(host, () => api().muHome(''), (r) => h('div.mmoods', r.chips.filter((c) => !/podcast/i.test(c)).map((c, i) => h('button.mmood', { style: `--c:${['#ff4e45', '#3ea6ff', '#ffcc00', '#2ba640', '#9c27b0', '#ff7a00', '#00bfa5', '#e91e63'][i % 8]}`, onclick: () => openMood(c) }, c))));
   } else if (k === 'podcasts') {
     fill(host, () => api().muSearch('podcasts', 'playlist'), (r) => r.sections.map((s) => h('section.msec', h('div.mlist', s.items.map((it) => listItem(it, s.items))))));
   } else {
@@ -395,7 +395,15 @@ function libraryPage() {
       host.replaceChildren(view([liked, dls, ...sorted(lib.playlists.map((p) => Object.assign(p, { own: me.includes(String(p.sub || '').split(' • ')[0].toLowerCase()) })))]));
     } else if (pg.chip === 'albums') host.replaceChildren(lib.albums.length ? view(sorted(lib.albums)) : h('div.mempty', h('h3', 'No saved albums'), h('p', 'Tap the bookmark on an album to save it here.')));
     else if (pg.chip === 'artists') host.replaceChildren(lib.artists.length ? view(sorted(lib.artists)) : h('div.mempty', h('h3', 'No artists yet'), h('p', 'Subscribe to an artist to see them here.')));
-    else if (pg.chip === 'songs') { const p = lib.liked || { id: 'LM' }; host.replaceChildren(skeleton(6)); fill(host, () => api().muPrivate('LM'), (r) => [h('div.mact.left', h('button.mpill', { onclick: () => shufflePlay(r.tracks, 'Liked music') }, ic('shuffle'), 'Shuffle')), h('div.mlist', sorted(r.tracks).map((t) => songRow(t, r.tracks, { from: 'Liked music' })))]); }
+    else if (pg.chip === 'songs') { const p = lib.liked || { id: 'LM' }; host.replaceChildren(skeleton(6)); fill(host, () => api().muPrivate('LM'), (r) => {
+        const songs = r.tracks.slice(), list = h('div.mlist', sorted(songs).map((t) => songRow(t, songs, { from: 'Liked music' })));
+        let cursor = r.next; const more = cursor ? h('button.mpill.more', { onclick: async () => {   // 1,000+ liked songs come 90 at a time
+          more.disabled = true; more.textContent = 'Loading…';
+          try { const n = await api().muPrivate('LM', cursor); const have = new Set(songs.map((t) => t.id)); for (const t of n.tracks.filter((t) => !have.has(t.id))) { songs.push(t); list.append(songRow(t, songs, { from: 'Liked music' })); } cursor = n.next; if (!cursor) more.remove(); else { more.disabled = false; more.textContent = 'Show more'; } }
+          catch (e) { more.disabled = false; more.textContent = 'Try again'; }
+        } }, 'Show more') : null;
+        return [h('div.mact.left', h('button.mpill', { onclick: () => shufflePlay(songs, 'Liked music') }, ic('shuffle'), 'Shuffle')), list, more ? h('div.mmorewrap', more) : null];
+      }); }
   }
   function drawDownloads() {
     const items = [...DL.items.values()].map((m) => ({ kind: 'song', id: m.id, title: m.title || m.id, sub: m.sub || m.artist || '', artist: m.artist, artistId: m.artistId, album: m.album, duration: m.duration, thumb: m.cover ? 'https://appassets.androidplatform.net' + m.cover : m.thumb }));

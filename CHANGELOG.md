@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Music mode: the Podcasts chip on Home (and in Moods & genres) opened an empty page; it now opens the Podcasts page.
+- Library, Songs lists all your liked songs: 90 at a time with a Show more button (it stopped at the first 90).
+
 ## 0.6.1
 
 - Sharper artwork in music mode: songs that come from music videos used a small wide video picture (400×225) stretched into the big square artwork. The now-playing artwork and the album, playlist and artist headers now use the full-size picture (falling back step by step if it is missing), lists use 640×480, and album covers are asked for at the size they are shown. Checked on a phone: no blurry pictures left on Home, Search, Library, album, artist or now playing.
