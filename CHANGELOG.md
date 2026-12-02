@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
 
 - Music mode redone after the current YouTube Music app:
   - Home, Search and Library along the bottom. Search opens with your recent searches, New releases, Charts, Moods & genres and Podcasts tiles, and the Explore shelves below (Explore is folded into Search, as in the app).
