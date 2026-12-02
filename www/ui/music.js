@@ -264,7 +264,18 @@ function onDownloadState(st) {
 }
 async function removeDownload(it) { if (api().dlRemove(it.id)) { DL.items.delete(it.id); toast('Download removed'); refreshDownloads(); paintNow(); } }
 let dlRefreshT = 0;
-function refreshDownloads() { clearTimeout(dlRefreshT); dlRefreshT = setTimeout(() => { const lib = M.roots.library; if (lib && lib.chip === 'downloads') lib.draw(); for (const f of dlWatchers) f(); }, 120); }
+function refreshDownloads() {
+  clearTimeout(dlRefreshT);
+  dlRefreshT = setTimeout(() => {
+    const lib = M.roots.library; if (lib && lib.chip === 'downloads') lib.draw();
+    for (const f of dlWatchers) f();
+    // rows already on screen get (or lose) their small "downloaded" mark
+    if (root) for (const r of root.querySelectorAll('.mrow[data-id]')) {
+      const has = DL.items.has(r.dataset.id), mark = r.querySelector('svg.mdl'), sub = r.querySelector('.mtx span');
+      if (has && !mark && sub) sub.prepend(ic('downloadDone', 'mdl')); else if (!has && mark) mark.remove();
+    }
+  }, 120);
+}
 const dlWatchers = new Set();
 const offlineUrl = (id) => { const m = DL.items.get(id); return m && m.file ? 'https://appassets.androidplatform.net/offline/' + m.file : ''; };
 

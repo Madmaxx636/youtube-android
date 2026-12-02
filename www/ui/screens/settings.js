@@ -99,7 +99,7 @@ function sponsor() {
 function repair() {
   sub('Check and repair', (b) => {
     const list = h('div.rp-list'), foot = h('div.rp-foot');
-    b.append(h('p.rnote', 'Tests the connection, whether YouTube asks this connection to prove it is not a bot, the sign-in, the video engine, the app version and the settings, and offers a fix for each problem.'), list, foot);
+    b.append(h('p.rnote.top', 'Tests the connection, whether YouTube asks this connection to prove it is not a bot, the sign-in, the video engine, the app version and the settings, and offers a fix for each problem.'), list, foot);
     const icon = { ok: '✓', warn: '!', fail: '✕' };
     let results = [];
     const fix = async (f, btn) => {

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Music mode: songs on some album pages showed "N/A" instead of the artist.
+- Songs get their small "downloaded" mark as soon as the download finishes (and lose it when it is removed), without reopening the page.
+- Check and repair: the text at the top was partly hidden under the header.
+
 - Music mode: the Podcasts chip on Home (and in Moods & genres) opened an empty page; it now opens the Podcasts page.
 - Library, Songs lists all your liked songs: 90 at a time with a Show more button (it stopped at the first 90).
 

@@ -1156,7 +1156,7 @@ function mapMusicItem(it) {
   const album = it.album ? { name: it.album.name, id: it.album.id || '' } : null;
   let sub = mText(it.subtitle);
   if (!sub && kind === 'song') sub = [artists.map((a) => a.name).join(', ') || author, album?.name].filter(Boolean).join(' • ');
-  if (!sub && kind === 'song') sub = col(1).split(' • ').filter((x) => !/^(song|video|episode)$/i.test(x) && !/views?$|plays?$|^\d+:\d+$/.test(x)).join(' • ');   // (videos name their channel only in the second column)
+  if (!sub && kind === 'song') sub = col(1).split(' • ').filter((x) => !/^(song|video|episode|n\/?a)$/i.test(x.trim()) && !/views?$|plays?$|^\d+:\d+$/.test(x)).join(' • ');   // (videos name their channel only in the second column)
   if (!sub && it.year) sub = String(it.year);
   if (kind === 'artist' && !title) return null;
   const dur = it.duration?.text || (typeof it.duration === 'string' ? it.duration : '') || (it.duration?.seconds ? String(Math.floor(it.duration.seconds / 60)) + ':' + String(it.duration.seconds % 60).padStart(2, '0') : '');
