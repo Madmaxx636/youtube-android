@@ -1318,16 +1318,19 @@ handlers['mu:libraryIds'] = async () => {
   libIds = { playlists: l.playlists.map((x) => x.id).concat(l.albums.map((x) => x.id)), artists: l.artists.map((x) => x.id) }; libAt = Date.now();
   return libIds;
 };
+// The TV client the sign-in uses cannot make or delete playlists ("Precondition check failed"); the embedded TV client, with the same sign-in, can.
+const execAs = (i, path, body, client) => Object.getPrototypeOf(i.actions).execute.call(i.actions, path, { ...body, client });
 handlers['me:createPlaylist'] = async (title, videoIds, privacy) => {
   title = String(title || '').trim().slice(0, 150); if (!title) throw new Error('The playlist needs a name.');
   const ids = (Array.isArray(videoIds) ? videoIds : []).filter((v) => /^[\w-]{11}$/.test(v)).slice(0, 200);
   const i = await authed();
-  const r = await i.actions.execute('/playlist/create', { title, privacyStatus: ['PUBLIC', 'UNLISTED', 'PRIVATE'].includes(privacy) ? privacy : 'PRIVATE', videoIds: ids, parse: false });
+  const r = await execAs(i, '/playlist/create', { title, privacyStatus: ['PUBLIC', 'UNLISTED', 'PRIVATE'].includes(privacy) ? privacy : 'PRIVATE', videoIds: ids, parse: false }, 'TV_EMBEDDED');
   const d = r.data || r; libIds = null;
   return { id: d.playlistId || (/"playlistId":"([\w-]+)"/.exec(JSON.stringify(d)) || [])[1] || '' };
 };
-handlers['me:removeFromPlaylist'] = async (playlistId, videoId) => { const i = await authed(); await i.playlist.removeVideos(checkPl(playlistId), [checkId(videoId)]); return true; };
-handlers['me:deletePlaylist'] = async (playlistId) => { const i = await authed(); await i.playlist.delete(checkPl(playlistId)); libIds = null; return true; };
+// (the library's own remove looks the playlist up without the sign-in, which fails for private ones; YouTube can also remove by video id)
+handlers['me:removeFromPlaylist'] = async (playlistId, videoId) => { const i = await authed(); await i.actions.execute('/browse/edit_playlist', { playlistId: checkPl(playlistId), actions: [{ action: 'ACTION_REMOVE_VIDEO_BY_VIDEO_ID', removedVideoId: checkId(videoId) }] }); return true; };
+handlers['me:deletePlaylist'] = async (playlistId) => { const i = await authed(); await execAs(i, '/playlist/delete', { playlistId: checkPl(playlistId) }, 'TV_EMBEDDED'); libIds = null; return true; };
 
 const baseStream = handlers['yt:stream'];
 handlers['yt:stream-run'] = async (id, quality, forceProxy, safe, perf) => {

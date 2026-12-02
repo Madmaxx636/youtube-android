@@ -186,7 +186,8 @@ async function saveToPlaylist(tracks) {
   if (needSignIn('Sign in to save to a playlist.')) return;
   const ids = songOnly(tracks).map((t) => t.id); if (!ids.length) return;
   let lib = null; try { lib = await api().muLibrary(); } catch (e) { toast('Could not load your playlists: ' + e.message); return; }
-  const mine = lib.playlists.filter((p) => p.auth);
+  const me = [S.account && S.account.channel, S.account && S.account.name].filter(Boolean).map((x) => String(x).toLowerCase());
+  const mine = lib.playlists.filter((p) => me.includes(String(p.sub || '').split(' • ')[0].toLowerCase()));   // only your own playlists can take songs
   const s = menu([
     { icon: 'plus', label: 'New playlist', onclick: () => newPlaylist(ids) },
     { divider: true },

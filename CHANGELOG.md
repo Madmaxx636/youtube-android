@@ -12,6 +12,8 @@
 - Downloads: download a song, or a whole album or playlist, from its menu or its Download button. Songs are saved on the phone with their cover and play without a connection (seeking works too). Library, Downloads lists them with Play and Shuffle and the space they use.
 - Song menus now offer Start radio, Play next, Add to queue, Like, Save to playlist, Download, Go to album, Go to artist and Share; album and playlist menus add Shuffle play, Save to library and Download.
 - Sleep timer (5 minutes to 1 hour, or the end of the song) in the now-playing menu and the account menu.
+- Making, editing and deleting playlists now really works: YouTube refuses to make or delete playlists for the TV sign-in the app uses ("Precondition check failed"), so those go through the embedded TV client with the same sign-in, and removing a song from a private playlist uses YouTube's remove-by-video action. "Save to playlist" lists only your own playlists.
+- Tested on a phone with a real account (all changes undone afterwards): making a playlist, adding and removing a song, deleting it; saving an album to the library and removing it; subscribing to an artist and unsubscribing.
 - Tested on a phone: the new screens, downloading songs (progress shows on the Download button), playing them from the phone with seeking, and dragging songs in the queue.
 
 ## 0.5.0
