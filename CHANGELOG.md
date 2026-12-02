@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.2
 
 - Music mode Library and "Save to playlist" now include all your own playlists. YouTube Music's library page leaves out playlists you just made (and many made on YouTube), so a new playlist never showed up; your own playlists now come from your account's list, newest first.
 
