@@ -331,3 +331,12 @@ a.lk{color:var(--blue)}
 /* Customize layout */
 .rnote{margin:-4px 16px 6px;font:400 12px/16px var(--f);color:var(--text2)}
 .srow2.ro{min-height:48px}.ib.mv{width:40px;height:40px;font-size:14px;color:var(--text2)}.ib.mv:disabled{opacity:.3}
+
+/* Check and repair */
+.rp-list{display:flex;flex-direction:column;gap:8px;padding:4px 12px 12px}
+.rp-row{display:flex;align-items:center;gap:12px;padding:12px;border-radius:12px;background:var(--chip,rgba(128,128,128,.12))}
+.rp-ic{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-weight:700;flex:none;color:#fff;background:#888}
+.rp-row.ok .rp-ic{background:#2e7d32}.rp-row.warn .rp-ic{background:#b26a00}.rp-row.fail .rp-ic{background:#c62828}
+.rp-tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.rp-tx b{font:500 15px/20px var(--f)}.rp-tx span{font:400 13px/18px var(--f);color:var(--text2)}
+.rp-foot{display:flex;gap:8px;flex-wrap:wrap;padding:4px 12px 90px}
+.dialog p{white-space:pre-line;max-height:55vh;overflow-y:auto}

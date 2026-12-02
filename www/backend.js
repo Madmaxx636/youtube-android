@@ -1250,6 +1250,52 @@ handlers['mu:private'] = async (id, cursor) => {
     tracks: vids.map((v) => ({ kind: 'song', id: v.id, title: v.title, sub: v.channel, artist: v.channel, artistId: v.channelId, thumb: v.thumb, duration: v.duration, artists: v.channel ? [{ name: v.channel, id: v.channelId }] : [], album: null })) };
 };
 
+// ---------- the app's own updates and Check and repair ----------
+const REPO = 'Madmaxx636/youtube-android';
+const cmpVer = (a, b) => { const x = String(a).replace(/^v/, '').split('.').map(Number), y = String(b).replace(/^v/, '').split('.').map(Number); for (let k = 0; k < 3; k++) { if ((x[k] || 0) !== (y[k] || 0)) return (x[k] || 0) - (y[k] || 0); } return 0; };
+handlers['app:updateCheck'] = async (current) => {
+  const r = await nativeFetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'youtube-android-updater' } });
+  if (!r.ok) throw new Error('GitHub answered ' + r.status);
+  const rel = await r.json(), v = String(rel.tag_name || '').replace(/^v/, '');
+  if (!v || cmpVer(v, current) <= 0) return { status: 'none', version: v, current };
+  const apk = (rel.assets || []).find((a) => /\.apk$/.test(a.name)), sums = (rel.assets || []).find((a) => a.name === 'SHA256SUMS');
+  if (!apk || !sums) return { status: 'none', version: v, current, note: 'The newest release has no APK.' };
+  const list = await (await nativeFetch(sums.browser_download_url, { headers: { 'User-Agent': 'youtube-android-updater' } })).text();
+  const sha = (list.split('\n').map((l) => l.trim().split(/\s+/)).find((p) => p[1] === apk.name) || [])[0] || '';
+  return { status: 'available', version: v, current, url: apk.browser_download_url, sha256: sha.toLowerCase(), size: apk.size, notes: String(rel.body || '').split(/\n\s*(?:SHA-256|The APK is signed)/)[0].trim().slice(0, 1500) };
+};
+handlers['app:diagnose'] = async (current) => {
+  const out = [], add = (id, title, status, detail, fix) => out.push({ id, title, status, detail, fix: fix || null });
+  const timed = async (fn) => { const t0 = Date.now(); try { return { ok: true, v: await fn(), ms: Date.now() - t0 }; } catch (e) { return { ok: false, err: String(e && e.message || e).slice(0, 120), ms: Date.now() - t0 }; } };
+  const net = await timed(async () => (await nativeFetch('https://www.youtube.com/generate_204')).status);
+  if (!net.ok) add('net', 'Internet connection', 'fail', 'YouTube could not be reached (' + net.err + '). Check Wi-Fi, mobile data or the VPN.');
+  else add('net', 'Internet connection', 'ok', `YouTube answered in ${net.ms} ms.`);
+  const signed = !!acc.read().active;
+  const anon = await timed(async () => {
+    const r = await nativeFetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ context: { client: { clientName: 'WEB', clientVersion: '2.20260623.01.00', hl: 'en', gl: 'US' } }, videoId: 'kJQP7kiw5Fk' }) });
+    return (await r.json()).playabilityStatus?.status || '?';
+  });
+  if (!anon.ok) add('bot', 'YouTube without sign-in', 'warn', 'Could not ask YouTube: ' + anon.err);
+  else if (anon.v === 'LOGIN_REQUIRED') add('bot', 'YouTube without sign-in', signed ? 'warn' : 'fail', signed ? 'YouTube asks this connection to prove it is not a bot (common with VPNs). Videos are looked up through your sign-in instead, which works.' : 'YouTube asks this connection to prove it is not a bot (common with VPNs). Sign in, or turn the VPN off, or some videos and captions will not load.', signed ? null : { id: 'signin', label: 'Sign in' });
+  else add('bot', 'YouTube without sign-in', 'ok', 'YouTube answers this connection normally.');
+  if (!signed) add('signin', 'Sign-in', 'warn', 'Not signed in. History, subscriptions, likes and your music library need a sign-in.', { id: 'signin', label: 'Sign in' });
+  else {
+    const w = await timed(async () => { const i = await authed(); await tvPages(i, 'FEhistory', 1); return (await whoami(i)).name; });
+    if (w.ok) add('signin', 'Sign-in', 'ok', 'Signed in as ' + w.v + '.');
+    else add('signin', 'Sign-in', 'fail', 'The saved sign-in did not work (' + w.err + '). Starting the session again usually fixes it; if not, sign out and in again.', { id: 'resetSession', label: 'Start again' });
+  }
+  const up = await timed(() => handlers['app:updateCheck'](current));
+  if (!up.ok) add('app', 'App version', 'warn', `${current}. Could not check for a newer one (${up.err}).`);
+  else if (up.v.status === 'available') add('app', 'App version', 'warn', `Version ${up.v.version} is out (you have ${current}).`, { id: 'appUpdate', label: 'Install' });
+  else add('app', 'App version', 'ok', `${current}, the newest version.`);
+  return out;
+};
+handlers['app:repair'] = async (what) => {
+  if (what === 'resetSession') { resetSession(); if (acc.read().active) { try { await authed(); } catch (e) { return 'Started again, but the sign-in still fails: ' + (e.message || e); } } return 'The session was started again.'; }
+  if (what === 'clearCaches') { for (const m of [infoCache, captionUrls, resolveCache, resolveCache2, relInfos, commentFeeds, commentThreads, chanCache, chanConts, ytdlpCache]) m.clear(); resetSession(); return 'Caches cleared.'; }
+  throw new Error('Unknown repair.');
+};
+
 const baseStream = handlers['yt:stream'];
 handlers['yt:stream-run'] = async (id, quality, forceProxy, safe, perf) => {
   checkId(id);

@@ -1,6 +1,7 @@
 import { h } from './dom.js';
 import { app } from './app.js';
 import { applyLayout } from './layout.js';
+import * as updates from './updates.js';
 import { S, loadState, applyTheme, measure, on, queue } from './state.js';
 import * as nav from './nav.js';
 import * as ov from './overlay.js';
@@ -41,6 +42,7 @@ export async function start() {
   nav.registerRoot('you', createYou);
   watch.init();
   music.init();
+  updates.init();
   window.__app = app; import('./engine.js').then((E) => (window.__E = E));
   window.__ui = { back: () => (music.active() ? music.back() : nav.back()), openVideoId: (id) => app.openVideoId(id), wantsPip: () => !!(S.settings.pip && !music.active() && app.watchState && app.watchState().mode === 'full' && !E.video.paused) };
   // The shell must decide at the moment you leave the app, so tell it ahead of time whether a picture-in-picture window is wanted.

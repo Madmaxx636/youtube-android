@@ -27,6 +27,7 @@ function pageMenu(items) {
 }
 
 const cbs = { media: [], openVideo: [], update: [], download: [] };
+window.__updState = (st) => cbs.update.forEach((f) => f(st));   // the native updater's progress
 window.__media = (cmd) => cbs.media.forEach((f) => f(cmd));      // called by the native media notification
 window.__openVideo = (id) => cbs.openVideo.forEach((f) => f(id)); // called when a YouTube link is opened with this app
 
@@ -71,7 +72,10 @@ window.api = {
   historyStart: (id, t) => call('me:historyStart', id, t), historyTime: (id, t, m) => call('me:historyTime', id, t, m),
   prefetch: (id) => call('yt:prefetch', id), channelAvatar: (id, videoId) => call('yt:avatar', id, videoId), prefetchStream: (id, q, perf) => call('yt:prefetch-stream', id, q, perf), notify: () => Promise.resolve(false),
   onOpenVideo: (cb) => cbs.openVideo.push(cb),
-  updateCheck: () => Promise.resolve({ status: 'none', current: VERSION }), updateState: () => Promise.resolve({ status: 'none', current: VERSION, auto: false }),
+  updateCheck: () => call('app:updateCheck', VERSION), updateState: () => Promise.resolve({ status: 'none', current: VERSION, auto: true }),
+  updateStart: (url, sha) => { try { B.updateStart(url, sha); } catch (e) { return Promise.reject(e); } return Promise.resolve(true); },
+  updateAllow: () => { try { B.updateAllow(); } catch {} }, updateCanInstall: () => { try { return B.updateCanInstall(); } catch { return false; } },
+  diagnose: () => call('app:diagnose', VERSION), repair: (w) => call('app:repair', w), clearCaches: () => { try { B.clearCaches(); } catch {} },
   updateInstall: none, updateRestart: none, onUpdate: (cb) => cbs.update.push(cb),
   contextMenu: pageMenu, onMedia: (cb) => cbs.media.push(cb), onDownload: (cb) => cbs.download.push(cb),
   miniCmd: () => {}, sendState: (s) => { try { B.playerState && B.playerState(JSON.stringify(s)); } catch {} }, onMiniState: () => {},

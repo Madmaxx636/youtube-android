@@ -223,6 +223,12 @@ public class MainActivity extends Activity {
         if (a != null && a.web != null) a.runOnUiThread(() -> a.web.evaluateJavascript("window.__mediaCmd && window.__mediaCmd('" + c.replace("'", "") + "')", null));
     }
 
+    private Updater updaterInst;
+    private synchronized Updater updater() {
+        if (updaterInst == null) updaterInst = new Updater(this, (o) -> { final String js = "window.__updState && window.__updState(" + o.toString() + ")"; runOnUiThread(() -> { if (web != null) web.evaluateJavascript(js, null); }); });
+        return updaterInst;
+    }
+
     private volatile boolean pipWanted = false;
 
     private android.app.PictureInPictureParams pipParams(boolean auto) {
@@ -369,6 +375,21 @@ public class MainActivity extends Activity {
         public void jscDone(String id, String out, String err) {
             java.util.concurrent.BlockingQueue<String[]> q = jscWaits.get(id);
             if (q != null) q.offer(new String[] { out == null ? "" : out, err == null ? "" : err });
+        }
+
+        /** The app's own updater: download this release's APK, check its SHA-256, and hand it to Android's installer. */
+        @JavascriptInterface
+        public void updateStart(final String url, final String sha256) { updater().start(url, sha256); }
+        @JavascriptInterface
+        public boolean updateCanInstall() { return updater().canInstall(); }
+        @JavascriptInterface
+        public void updateAllow() { runOnUiThread(() -> updater().askPermission()); }
+
+        /** Check and repair: empty the video read-ahead cache and the web cache. */
+        @JavascriptInterface
+        public void clearCaches() {
+            runOnUiThread(() -> { try { if (web != null) web.clearCache(true); } catch (Throwable ignored) { } });
+            try { MediaCache.clearFolder(new java.io.File(getCacheDir(), "ytmedia")); } catch (Throwable ignored) { }
         }
 
         @JavascriptInterface

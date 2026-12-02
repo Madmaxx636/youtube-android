@@ -8,7 +8,7 @@ export const DEFAULTS = {
   autoplayMode: 'endless', resume: true, syncHistory: true, pauseHistory: false, watchedAt: '50', rememberSpeed: true, speed: 1,
   sponsorblock: true, sbc_sponsor: true, sbc_selfpromo: true, sbc_interaction: true, sbc_intro: true, sbc_outro: true, sbc_preview: false, sbc_music_offtopic: false, sbc_filler: false,
   subDefaultOn: false, subLang: 'en', subAllowAuto: true, subSize: 100,
-  signinFallback: true, musicMode: false, layout: {}, hideShorts: false, searchHistory: true, pip: true, endScreen: true, touchMode: 'on',
+  signinFallback: true, musicMode: false, layout: {}, autoUpdate: true, hideShorts: false, searchHistory: true, pip: true, endScreen: true, touchMode: 'on',
 };
 
 const listeners = new Map();

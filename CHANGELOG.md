@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Built-in updater: the app looks for a newer release on GitHub when it starts (at most every 12 hours) and from Settings, About, Check for updates. With your OK it downloads the APK, checks it against the SHA-256 published with the release, and hands it to Android's installer, which asks you before installing. The first time, Android asks you to allow this app to install updates. Turn the automatic check off in Settings, About.
+- Check and repair (Settings): tests the internet connection, whether YouTube asks this connection to prove it is not a bot (common with VPNs), the sign-in, the app version, the video engine and the settings, explains each problem in plain words and offers a fix (sign in, start the session again, install the update, update the video engine, reset broken settings, clear caches), plus "Share the report".
+
 ## 0.4.2
 
 - Channel results no longer show "N/A" as the description when a channel has none.

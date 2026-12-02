@@ -5,6 +5,8 @@ import { S, setting, setSetting, localHistory, searches } from '../state.js';
 import { page, push, pop } from '../nav.js';
 import { pick, toast, confirmDialog } from '../overlay.js';
 import { GROUPS, orderOf, defaults, applyLayout } from '../layout.js';
+import { checkForUpdate } from '../updates.js';
+import { DEFAULTS } from '../state.js';
 
 const sw = (key, invert) => { const on = () => (invert ? !setting(key) : !!setting(key)); const el = h('span.sw' + (on() ? '.on' : ''), h('i')); el.toggle = async () => { await setSetting(key, invert ? on() : !on()); el.classList.toggle('on', on()); }; return el; };
 function row({ icon, title, sub, onclick, toggle, trailing }) {
@@ -30,7 +32,8 @@ export function openSettings() {
       row({ icon: 'storage', title: 'Data saving', sub: 'Lower quality to use less data', onclick: dataSaving }),
       row({ icon: 'history', title: 'History & privacy', sub: 'Watch history, search history', onclick: privacy }),
       row({ icon: 'sparkle', title: 'SponsorBlock', sub: 'Skip sponsors and other segments', onclick: sponsor }),
-      row({ icon: 'info', title: 'About', sub: 'Version, video engine, bug report', onclick: about }));
+      row({ icon: 'tune', title: 'Check and repair', sub: 'Find and fix problems with the connection, sign-in, video engine and updates', onclick: repair }),
+      row({ icon: 'info', title: 'About', sub: 'Version, updates, video engine, bug report', onclick: about }));
     // Autoplay is stored as a mode; the switch flips between "endless" and "off"
     const ap = b.querySelector('.srow2:nth-child(3) .sw'); if (ap) { ap.classList.toggle('on', setting('autoplayMode') !== 'off'); ap.parentNode.onclick = async () => { const m = setting('autoplayMode') === 'off' ? 'endless' : 'off'; await setSetting('autoplayMode', m); ap.classList.toggle('on', m !== 'off'); }; }
   });
@@ -93,10 +96,45 @@ function sponsor() {
   const CATS = [['sponsor', 'Sponsor'], ['selfpromo', 'Unpaid or self promotion'], ['interaction', 'Interaction reminder'], ['intro', 'Intro'], ['outro', 'Endcards and credits'], ['preview', 'Preview or recap'], ['music_offtopic', 'Non-music section'], ['filler', 'Filler']];
   sub('SponsorBlock', (b) => b.append(row({ icon: 'sparkle', title: 'Skip segments', sub: 'Skips parts that the SponsorBlock community has marked', toggle: { key: 'sponsorblock' } }), section('Skip these'), ...CATS.map(([k, l]) => row({ title: l, toggle: { key: 'sbc_' + k } }))));
 }
+function repair() {
+  sub('Check and repair', (b) => {
+    const list = h('div.rp-list'), foot = h('div.rp-foot');
+    b.append(h('p.rnote', 'Tests the connection, whether YouTube asks this connection to prove it is not a bot, the sign-in, the video engine, the app version and the settings, and offers a fix for each problem.'), list, foot);
+    const icon = { ok: '✓', warn: '!', fail: '✕' };
+    let results = [];
+    const fix = async (f, btn) => {
+      if (btn) { btn.disabled = true; btn.textContent = 'Working…'; }
+      try {
+        if (f.id === 'signin') return app.signIn('Sign in so YouTube lets this connection look up videos.');
+        if (f.id === 'appUpdate') { await checkForUpdate(true); return; }
+        if (f.id === 'engine') toast(String(await window.api.engineUpdate()).slice(0, 90) || 'Done', 5000);
+        else if (f.id === 'resetSettings') { for (const k of f.keys) await setSetting(k, DEFAULTS[k]); toast('Those settings are back to their defaults'); }
+        else if (f.id === 'clearCaches') { window.api.clearCaches(); toast(await window.api.repair('clearCaches')); }
+        else toast(await window.api.repair(f.id));
+      } catch (e) { toast('Could not fix it: ' + e.message, 6000); }
+      run();
+    };
+    async function run() {
+      list.replaceChildren(h('div.rp-row', h('span.rp-ic.wait', '…'), h('div.rp-tx', h('b', 'Checking…'), h('span', 'This takes a few seconds'))));
+      try { results = await window.api.diagnose(); } catch (e) { results = [{ id: 'x', title: 'Check', status: 'fail', detail: 'The check itself failed: ' + e.message }]; }
+      const st = (() => { try { return window.api.engineStatus(); } catch { return ''; } })();
+      results.push(/^ready/.test(st) ? { id: 'engine', title: 'Video engine (yt-dlp)', status: 'ok', detail: 'yt-dlp ' + st.replace(/^ready\s*/, '') + '. It updates itself every day.', fix: { id: 'engine', label: 'Update now' } } : { id: 'engine', title: 'Video engine (yt-dlp)', status: /^starting/.test(st) ? 'warn' : 'fail', detail: st ? 'The video engine is ' + st + '.' : 'The video engine is not available.', fix: { id: 'engine', label: 'Update now' } });
+      const bad = Object.keys(DEFAULTS).filter((k) => { const v = setting(k), d = DEFAULTS[k]; return v !== undefined && d !== null && typeof d !== typeof v; });
+      results.push(bad.length ? { id: 'settings', title: 'Settings', status: 'warn', detail: `${bad.length} setting${bad.length === 1 ? ' has a value' : 's have values'} of the wrong kind (${bad.slice(0, 4).join(', ')}).`, fix: { id: 'resetSettings', label: 'Reset them', keys: bad } } : { id: 'settings', title: 'Settings', status: 'ok', detail: 'All settings have valid values.' });
+      list.replaceChildren(...results.map((r) => h('div.rp-row.' + r.status, h('span.rp-ic', icon[r.status] || '?'), h('div.rp-tx', h('b', r.title), h('span', r.detail)),
+        r.fix && r.status !== 'ok' ? h('button.pill', { onclick: (e) => fix(r.fix, e.currentTarget) }, r.fix.label) : null)));
+    }
+    foot.append(h('button.pill', { onclick: run }, 'Check again'), h('button.pill', { onclick: () => fix({ id: 'clearCaches' }) }, 'Clear caches'),
+      h('button.pill', { onclick: () => { window.api.share ? window.api.share(results.map((r) => `[${r.status.toUpperCase()}] ${r.title}: ${r.detail}`).join('\n')) : null; } }, 'Share the report'));
+    run();
+  });
+}
 function about() {
   sub('About', (b) => {
     const ver = (window.AndroidBridge && AndroidBridge.version && AndroidBridge.version()) || '';
-    const eng = h('small', 'Checking…'); b.append(row({ icon: 'info', title: 'App version', sub: ver }), h('button.srow2', h('span', { style: 'width:24px;flex:none' }), h('span.lbl', h('b', 'Video engine'), eng)),
+    const eng = h('small', 'Checking…'); b.append(row({ icon: 'info', title: 'App version', sub: ver }),
+      row({ icon: 'download', title: 'Check for updates', sub: 'Looks for a newer version of this app', onclick: () => checkForUpdate(true) }),
+      row({ icon: 'settings', title: 'Check for updates automatically', sub: 'Asks before downloading anything', toggle: { key: 'autoUpdate' } }), h('button.srow2', h('span', { style: 'width:24px;flex:none' }), h('span.lbl', h('b', 'Video engine'), eng)),
       row({ icon: 'download', title: 'Update the video engine', sub: 'Looks for a newer yt-dlp', onclick: async () => { toast('Updating…'); try { toast(String(await window.api.engineUpdate()).slice(0, 80) || 'Done'); eng.textContent = window.api.engineStatus(); } catch (e) { toast(e.message); } } }),
       row({ icon: 'share', title: 'Share a bug report', sub: 'Opens the share sheet before anything is sent', onclick: () => app.bugReport() }));
     try { eng.textContent = window.api.engineStatus(); } catch { eng.textContent = 'not available'; }
