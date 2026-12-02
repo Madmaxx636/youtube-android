@@ -14,7 +14,7 @@ export async function checkForUpdate(manual) {
   ls.set('updChecked', Date.now());
   if (u.status !== 'available') { if (manual) toast(`You have the newest version (${u.current})`); return; }
   if (!manual && ls.get('updSkip', '') === u.version) return;   // asked about this one already and told "Later"
-  const notes = u.notes ? '\n\nWhat changed:\n' + u.notes.replace(/[#*`]/g, '').replace(/^- /gm, '• ').slice(0, 700) + (u.notes.length > 700 ? '…' : '') : '';
+  const notes = u.notes ? '\n\nWhat changed:\n' + u.notes.replace(/[#*`]/g, '').replace(/^(\s*)- /gm, '$1• ').slice(0, 700) + (u.notes.length > 700 ? '…' : '') : '';
   const yes = await confirmDialog(`Update to ${u.version}?`, `You have ${u.current}. The download${fmtMB(u.size)} is checked against the checksum published with the release, and Android asks you before installing.${notes}`, 'Install', 'Later');
   if (!yes) { ls.set('updSkip', u.version); return; }
   if (!u.sha256) { toast('This release has no checksum, so it was not installed'); return; }
