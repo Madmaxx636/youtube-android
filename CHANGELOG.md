@@ -12,6 +12,7 @@
 - Downloads: download a song, or a whole album or playlist, from its menu or its Download button. Songs are saved on the phone with their cover and play without a connection (seeking works too). Library, Downloads lists them with Play and Shuffle and the space they use.
 - Song menus now offer Start radio, Play next, Add to queue, Like, Save to playlist, Download, Go to album, Go to artist and Share; album and playlist menus add Shuffle play, Save to library and Download.
 - Sleep timer (5 minutes to 1 hour, or the end of the song) in the now-playing menu and the account menu.
+- Tested on a phone: the new screens, downloading songs (progress shows on the Download button), playing them from the phone with seeking, and dragging songs in the queue.
 
 ## 0.5.0
 

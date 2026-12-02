@@ -222,7 +222,7 @@ function download(tracks) {
   if (!songs.length) { toast('Already downloaded'); return; }
   dlQueue.push(...songs); songs.forEach((t) => { DL.active[t.id] = 0; });
   toast(songs.length > 1 ? `Downloading ${songs.length} songs` : 'Downloading…');
-  pumpDownloads(); refreshDownloads();
+  pumpDownloads(); refreshDownloads(); paintNow();
 }
 async function pumpDownloads() {
   if (dlBusy) return; const t = dlQueue.shift(); if (!t) return; dlBusy = true;
@@ -242,9 +242,9 @@ function onDownloadState(st) {
     pumpDownloads();
     if (!dlQueue.length && !Object.keys(DL.active).length && st.state === 'done') toast('Downloads finished');
   }
-  refreshDownloads();
+  refreshDownloads(); if (M.now && M.now.id === st.id) paintNow();
 }
-async function removeDownload(it) { if (api().dlRemove(it.id)) { DL.items.delete(it.id); toast('Download removed'); refreshDownloads(); } }
+async function removeDownload(it) { if (api().dlRemove(it.id)) { DL.items.delete(it.id); toast('Download removed'); refreshDownloads(); paintNow(); } }
 let dlRefreshT = 0;
 function refreshDownloads() { clearTimeout(dlRefreshT); dlRefreshT = setTimeout(() => { const lib = M.roots.library; if (lib && lib.chip === 'downloads') lib.draw(); for (const f of dlWatchers) f(); }, 120); }
 const dlWatchers = new Set();
@@ -362,8 +362,8 @@ function libraryPage() {
   const sorted = (arr) => (sort === 'az' ? [...arr].sort((a, b) => a.title.localeCompare(b.title)) : arr);
   function draw() {
     chipsHost.replaceChildren(...CHIPS.map(([k, label]) => h('button.mchip' + (k === pg.chip ? '.on' : ''), { onclick: () => { pg.chip = k; ls.set('mlibChip', k); draw(); } }, label)));
-    tools.replaceChildren(h('button.msort', { onclick: () => { sort = sort === 'recent' ? 'az' : 'recent'; ls.set('mlibSort', sort); draw(); } }, h('span', sort === 'recent' ? 'Recent activity' : 'A–Z'), ic('dropdown')), h('div.grow'),
-      pg.chip !== 'songs' && pg.chip !== 'downloads' ? h('button.mib.sm', { 'aria-label': grid ? 'List view' : 'Grid view', onclick: () => { grid = !grid; ls.set('mlibGrid', grid); draw(); } }, ic(grid ? 'listView' : 'grid')) : null);
+    tools.replaceChildren(...[h('button.msort', { onclick: () => { sort = sort === 'recent' ? 'az' : 'recent'; ls.set('mlibSort', sort); draw(); } }, h('span', sort === 'recent' ? 'Recent activity' : 'A–Z'), ic('dropdown')), h('div.grow'),
+      pg.chip !== 'songs' && pg.chip !== 'downloads' ? h('button.mib.sm', { 'aria-label': grid ? 'List view' : 'Grid view', onclick: () => { grid = !grid; ls.set('mlibGrid', grid); draw(); } }, ic(grid ? 'listView' : 'grid')) : null].filter(Boolean));
     fab.hidden = pg.chip !== 'playlists' || !S.signedIn;
     if (pg.chip === 'downloads') return drawDownloads();
     if (!S.signedIn) { host.replaceChildren(h('div.mempty', h('h3', 'Sign in to see your library'), h('p', 'Your liked songs, playlists, albums and artists show up here. Downloads work without signing in.'), h('button.mpill', { onclick: () => app.signIn && app.signIn('Sign in to use your music library.') }, 'Sign in'))); return; }
@@ -371,8 +371,10 @@ function libraryPage() {
     const view = (items) => (grid ? h('div.mgrid', items.map((it) => card(it, items))) : h('div.mlist', items.map((it) => listItem(it, items))));
     if (pg.chip === 'playlists') {
       const liked = Object.assign({ icon: 'likeOn' }, lib.liked || { kind: 'playlist', id: 'LM', auth: true, title: 'Liked music', sub: 'Auto playlist' });
-      const dls = { kind: 'playlist', id: '__dl', title: 'Downloads', sub: DL.items.size + ' songs', icon: 'downloadDone' };
-      host.replaceChildren(view([liked, dls, ...sorted(lib.playlists.map((p) => Object.assign(p, { own: p.auth })))]));
+      const dls = { kind: 'playlist', id: '__dl', title: 'Downloads', sub: DL.items.size === 1 ? '1 song' : DL.items.size + ' songs', icon: 'downloadDone' };
+      const me = [S.account && S.account.channel, S.account && S.account.name].filter(Boolean).map((x) => String(x).toLowerCase());
+      // your own playlists can be edited and deleted; ones you saved from others can be taken out of the library instead
+      host.replaceChildren(view([liked, dls, ...sorted(lib.playlists.map((p) => Object.assign(p, { own: me.includes(String(p.sub || '').split(' • ')[0].toLowerCase()) })))]));
     } else if (pg.chip === 'albums') host.replaceChildren(lib.albums.length ? view(sorted(lib.albums)) : h('div.mempty', h('h3', 'No saved albums'), h('p', 'Tap the bookmark on an album to save it here.')));
     else if (pg.chip === 'artists') host.replaceChildren(lib.artists.length ? view(sorted(lib.artists)) : h('div.mempty', h('h3', 'No artists yet'), h('p', 'Subscribe to an artist to see them here.')));
     else if (pg.chip === 'songs') { const p = lib.liked || { id: 'LM' }; host.replaceChildren(skeleton(6)); fill(host, () => api().muPrivate('LM'), (r) => [h('div.mact.left', h('button.mpill', { onclick: () => shufflePlay(r.tracks, 'Liked music') }, ic('shuffle'), 'Shuffle')), h('div.mlist', sorted(r.tracks).map((t) => songRow(t, r.tracks, { from: 'Liked music' })))]); }
@@ -381,10 +383,10 @@ function libraryPage() {
     const items = [...DL.items.values()].map((m) => ({ kind: 'song', id: m.id, title: m.title || m.id, sub: m.sub || m.artist || '', artist: m.artist, artistId: m.artistId, album: m.album, duration: m.duration, thumb: m.cover ? 'https://appassets.androidplatform.net' + m.cover : m.thumb }));
     const act = Object.entries(DL.active);
     const mb = (DL.bytes || 0) / 1048576;
-    host.replaceChildren(
+    host.replaceChildren(...[
       act.length ? h('div.mdlbar', ic('download'), h('span', `Downloading ${act.length} song${act.length === 1 ? '' : 's'}…`)) : null,
       items.length ? h('div.mact.left', h('button.mpill.pri', { onclick: () => playList(items, 0, 'Downloads') }, ic('play'), 'Play'), h('button.mpill', { onclick: () => shufflePlay(items, 'Downloads') }, ic('shuffle'), 'Shuffle'), h('span.mdlsize', mb >= 1 ? mb.toFixed(0) + ' MB' : '')) : null,
-      items.length ? h('div.mlist', sorted(items).map((t) => songRow(t, items, { from: 'Downloads' }))) : h('div.mempty', h('h3', 'No downloads'), h('p', 'Tap ⋮ on a song, album or playlist and choose Download to listen without a connection.')));
+      items.length ? h('div.mlist', sorted(items).map((t) => songRow(t, items, { from: 'Downloads' }))) : h('div.mempty', h('h3', 'No downloads'), h('p', 'Tap ⋮ on a song, album or playlist and choose Download to listen without a connection.'))].filter(Boolean));
   }
   async function load() {
     if (!S.signedIn) { draw(); return; }
@@ -494,7 +496,7 @@ function openArtist(seed) {
     const chId = a.channelId || seed.id;
     let isOn = following.has(seed.id) || following.has(chId) || (S.subIds && S.subIds.has && (S.subIds.has(chId) || S.subIds.has(seed.id)));
     const subBtn = h('button.msub' + (isOn ? '.on' : ''), { onclick: async () => { if (await followArtist(chId, !isOn)) { isOn = !isOn; subBtn.classList.toggle('on', isOn); subBtn.firstChild.textContent = isOn ? 'Subscribed' : 'Subscribe'; } } }, h('span', isOn ? 'Subscribed' : 'Subscribe'), a.subs ? h('small', a.subs) : null);
-    row.replaceChildren(subBtn, h('div.grow'), top.length ? h('button.mib', { 'aria-label': 'Start radio', onclick: () => startRadio(top[0]) }, ic('radio')) : null, top.length ? h('button.mbigplay', { 'aria-label': 'Play', onclick: () => shufflePlay(top, a.name) }, ic('play')) : null);
+    row.replaceChildren(...[subBtn, h('div.grow'), top.length ? h('button.mib', { 'aria-label': 'Start radio', onclick: () => startRadio(top[0]) }, ic('radio')) : null, top.length ? h('button.mbigplay', { 'aria-label': 'Play', onclick: () => shufflePlay(top, a.name) }, ic('play')) : null].filter(Boolean));
     return [...a.sections.map((s) => shelf(s, s === first ? { list: true, playAll: true } : {})), a.description ? h('section.msec', h('div.msh', h('h2', 'About')), h('p.mdesc', a.description)) : null];
   });
 }
