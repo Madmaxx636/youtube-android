@@ -105,6 +105,10 @@ public class MainActivity extends Activity {
                     WebResourceResponse m = media(request);
                     if (m != null) return m;
                 }
+                if (host != null && host.equals("appassets.androidplatform.net") && u.getPath() != null && u.getPath().startsWith("/offline/")) {
+                    WebResourceResponse f = offline(request);
+                    if (f != null) return f;
+                }
                 return loader.shouldInterceptRequest(u);
             }
 
@@ -377,6 +381,18 @@ public class MainActivity extends Activity {
             if (q != null) q.offer(new String[] { out == null ? "" : out, err == null ? "" : err });
         }
 
+        /** Downloads: save a song for offline listening, list the saved ones, delete one. */
+        @JavascriptInterface
+        public void dlStart(String id, String url, String meta) { downloads().start(id, url, meta); }
+        @JavascriptInterface
+        public void dlCancel(String id) { downloads().cancel(id); }
+        @JavascriptInterface
+        public String dlList() { return downloads().list(); }
+        @JavascriptInterface
+        public boolean dlRemove(String id) { return downloads().remove(id); }
+        @JavascriptInterface
+        public boolean dlHas(String id) { return downloads().file(id) != null; }
+
         /** The app's own updater: download this release's APK, check its SHA-256, and hand it to Android's installer. */
         @JavascriptInterface
         public void updateStart(final String url, final String sha256) { updater().start(url, sha256); }
@@ -587,6 +603,30 @@ public class MainActivity extends Activity {
             android.util.Log.d("YTmedia", "failed " + t);
             return null;
         }
+    }
+
+    /** A song saved on the phone, answered with the part the player asks for (so seeking works offline too). */
+    private WebResourceResponse offline(WebResourceRequest request) {
+        try {
+            java.io.File f = downloads().served(request.getUrl().getLastPathSegment());
+            if (f == null) return null;
+            long total = f.length(), start = 0, end = total - 1;
+            String range = request.getRequestHeaders().get("Range");
+            if (range != null) { java.util.regex.Matcher m = RANGE.matcher(range); if (m.find()) { if (!m.group(1).isEmpty()) start = Long.parseLong(m.group(1)); if (!m.group(2).isEmpty()) end = Math.min(total - 1, Long.parseLong(m.group(2))); } }
+            String name = f.getName(), mime = name.endsWith(".jpg") ? "image/jpeg" : name.endsWith(".webm") ? "audio/webm" : "audio/mp4";
+            java.util.HashMap<String, String> h = new java.util.HashMap<>();
+            h.put("Accept-Ranges", "bytes"); h.put("Access-Control-Allow-Origin", "*");
+            if (name.endsWith(".jpg")) { h.put("Content-Length", String.valueOf(total)); return new WebResourceResponse(mime, null, 200, "OK", h, new java.io.FileInputStream(f)); }
+            h.put("Content-Length", String.valueOf(end - start + 1));
+            h.put("Content-Range", "bytes " + start + "-" + end + "/" + total);
+            return new WebResourceResponse(mime, null, 206, "Partial Content", h, new java.io.FileInputStream(f));   // (WebView skips `start` bytes of the stream itself, as with the media proxy)
+        } catch (Throwable t) { return null; }
+    }
+
+    private Downloads downloadsInst;
+    synchronized Downloads downloads() {
+        if (downloadsInst == null) downloadsInst = new Downloads(this, (o) -> { final String js = "window.__dlState && window.__dlState(" + o.toString() + ")"; runOnUiThread(() -> { if (web != null) web.evaluateJavascript(js, null); }); });
+        return downloadsInst;
     }
 
     /** One bounded piece of a media file. Returns null when the server refuses; info[0] gets the full size when the server says it. */

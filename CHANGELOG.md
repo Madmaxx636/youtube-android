@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- Music mode redone after the current YouTube Music app:
+  - Home, Search and Library along the bottom. Search opens with your recent searches, New releases, Charts, Moods & genres and Podcasts tiles, and the Explore shelves below (Explore is folded into Search, as in the app).
+  - Album and playlist pages lead with large artwork over a blurred copy of it, the title, description and artist, then Download, Save to library and Share buttons and a big Play button (and Shuffle on playlists). Artist pages open on a full-width photo with Subscribe, Radio and Play, and Top songs with Play all.
+  - The now-playing screen follows the 2026 layout: artwork, title and artist, the controls above the seek bar, then Like/Dislike, Save, Lyrics, Download and Share chips, with "Up next" at the bottom. Swipe the artwork or the mini player sideways to skip, down to close.
+  - The queue shows where it is playing from, can be saved as a playlist, and its songs can be dragged into a new order (or long-pressed to remove).
+  - Search results lead with a Top result card.
+- Your library from music mode: save and remove albums and playlists (bookmark), like songs, subscribe to artists, save songs (or a whole album, playlist or queue) to a playlist, make new playlists, remove songs from your own playlists and delete them. Library has Playlists, Songs, Albums, Artists and Downloads chips, Recent activity or A–Z order, and a grid or list view.
+- Downloads: download a song, or a whole album or playlist, from its menu or its Download button. Songs are saved on the phone with their cover and play without a connection (seeking works too). Library, Downloads lists them with Play and Shuffle and the space they use.
+- Song menus now offer Start radio, Play next, Add to queue, Like, Save to playlist, Download, Go to album, Go to artist and Share; album and playlist menus add Shuffle play, Save to library and Download.
+- Sleep timer (5 minutes to 1 hour, or the end of the song) in the now-playing menu and the account menu.
+
 ## 0.5.0
 
 - Built-in updater: the app looks for a newer release on GitHub when it starts (at most every 12 hours) and from Settings, About, Check for updates. With your OK it downloads the APK, checks it against the SHA-256 published with the release, and hands it to Android's installer, which asks you before installing. The first time, Android asks you to allow this app to install updates. Turn the automatic check off in Settings, About.

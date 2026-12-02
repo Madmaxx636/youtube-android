@@ -26,7 +26,8 @@ function pageMenu(items) {
   });
 }
 
-const cbs = { media: [], openVideo: [], update: [], download: [] };
+const cbs = { media: [], openVideo: [], update: [], download: [], dl: [] };
+window.__dlState = (st) => cbs.dl.forEach((f) => f(st));   // the native downloader's progress
 window.__updState = (st) => cbs.update.forEach((f) => f(st));   // the native updater's progress
 window.__media = (cmd) => cbs.media.forEach((f) => f(cmd));      // called by the native media notification
 window.__openVideo = (id) => cbs.openVideo.forEach((f) => f(id)); // called when a YouTube link is opened with this app
@@ -60,7 +61,10 @@ window.api = {
   authStatus: () => call('auth:status'), authBegin: () => call('auth:begin'), authCancel: () => call('auth:cancel'), authSwitch: (id) => call('auth:switch', id),
   authRemove: (id) => call('auth:remove', id), authChannels: () => call('auth:channels'), authSetChannel: (t, n) => call('auth:setChannel', t, n),
   onAuth: (cb) => on('auth', cb),
-  muHome: (c) => call('mu:home', c), muExplore: () => call('mu:explore'), muSearch: (q, f) => call('mu:search', q, f), muAlbum: (id) => call('mu:album', id), muArtist: (id) => call('mu:artist', id), muPlaylist: (id) => call('mu:playlist', id), muUpNext: (v, p) => call('mu:upnext', v, p), muLyrics: (v) => call('mu:lyrics', v), muLibrary: () => call('mu:library'), muPrivate: (id, c) => call('mu:private', id, c),
+  muHome: (c) => call('mu:home', c), muExplore: () => call('mu:explore'), muSearch: (q, f) => call('mu:search', q, f), muAlbum: (id) => call('mu:album', id), muArtist: (id) => call('mu:artist', id), muPlaylist: (id) => call('mu:playlist', id), muUpNext: (v, p) => call('mu:upnext', v, p), muLyrics: (v) => call('mu:lyrics', v), muLibrary: () => call('mu:library'), muSave: (p, o) => call('mu:save', p, o), muLibraryIds: () => call('mu:libraryIds'),
+  createPlaylist: (t, v, p) => call('me:createPlaylist', t, v, p), removeFromPlaylist: (p, v) => call('me:removeFromPlaylist', p, v), deletePlaylist: (p) => call('me:deletePlaylist', p),
+  dlStart: (id, url, meta) => { B.dlStart(id, url, JSON.stringify(meta || {})); }, dlCancel: (id) => B.dlCancel && B.dlCancel(id), dlList: () => { try { return JSON.parse(B.dlList()); } catch { return { items: [], active: {}, bytes: 0 }; } },
+  dlRemove: (id) => { try { return B.dlRemove(id); } catch { return false; } }, dlHas: (id) => { try { return !!B.dlHas(id); } catch { return false; } }, onDl: (cb) => cbs.dl.push(cb), muPrivate: (id, c) => call('mu:private', id, c),
   mHome: (c, s) => call('m:home', c, s), mSearch: (q, f) => call('m:search', q, f), mMore: (t) => call('m:more', t), mShorts: (s) => call('m:shorts', s),
   meSubs: () => call('me:subs'), meSubsMore: (c) => call('me:subs-more', c), meHistory: () => call('me:history'), mePlaylists: () => call('me:playlists'),
   rate: (id, k) => call('me:rate', id, k), subscribe: (c, o) => call('me:subscribe', c, o), postComment: (id, t) => call('me:comment', id, t),

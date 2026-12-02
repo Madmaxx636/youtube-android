@@ -1191,13 +1191,19 @@ handlers['mu:search'] = async (q, filter) => {
 handlers['mu:album'] = async (id) => {
   const a = await (await innertube()).music.getAlbum(String(id));
   const hd = a.header || {};
-  const tracks = mItems(a.contents).map((t) => ({ ...t, thumb: t.thumb || mThumb(hd), artist: t.artist || mText(hd.author?.name) || '', album: { name: mText(hd.title), id } }));
-  return { id, title: mText(hd.title), sub: [mText(hd.subtitle)].filter(Boolean).join(''), artist: hd.author?.name || '', artistId: hd.author?.channel_id || '', thumb: mThumb(hd), description: mText(hd.description), second: mText(hd.second_subtitle), tracks };
+  // (the current album header names the artist in its "strapline", with a link to the artist's page)
+  const sl = hd.strapline_text_one, artistName = hd.author?.name || mText(sl) || '', artistId = hd.author?.channel_id || sl?.runs?.find?.((r) => r.endpoint?.payload?.browseId)?.endpoint?.payload?.browseId || '';
+  const tracks = mItems(a.contents).map((t) => ({ ...t, thumb: t.thumb || mThumb(hd), artist: t.artist || artistName, artistId: t.artistId || artistId, album: { name: mText(hd.title), id } }));
+    let playlistId = ''; try { const seen = new WeakSet(); playlistId = (/OLAK5uy_[\w-]{20,}/.exec(JSON.stringify(a, (k, v) => { if (v && typeof v === 'object') { if (seen.has(v)) return undefined; seen.add(v); } return v; })) || [])[0] || ''; } catch {}
+  return { id, playlistId, title: mText(hd.title), sub: [mText(hd.subtitle)].filter(Boolean).join(''), artist: artistName, artistId, thumb: mThumb(hd), description: mText(hd.description), second: mText(hd.second_subtitle), tracks };
 };
 handlers['mu:artist'] = async (id) => {
   const a = await (await innertube()).music.getArtist(String(id));
   const hd = a.header || {};
-  return { id, name: mText(hd.title), thumb: mThumb(hd), sub: mText(hd.subscription_button?.subscriber_count) || mText(hd.subtitle) || '', description: mText(hd.description), sections: mSections(a.sections) };
+  const sb = hd.subscription_button || {};
+  const subsText = [mText(sb.subscriber_count_text), mText(sb.short_subscriber_count_text), mText(sb.subscriber_count)].find(Boolean) || '';
+  // the channel to subscribe to (an artist page can be a "Topic" page; its button names the real channel)
+  return { id, name: mText(hd.title), thumb: mThumb(hd), sub: mText(hd.subtitle) || '', subs: subsText, channelId: sb.channel_id || id, subscribed: !!sb.subscribed, description: mText(hd.description), sections: mSections(a.sections) };
 };
 handlers['mu:playlist'] = async (id) => {
   const i = await innertube();
@@ -1295,6 +1301,33 @@ handlers['app:repair'] = async (what) => {
   if (what === 'clearCaches') { for (const m of [infoCache, captionUrls, resolveCache, resolveCache2, relInfos, commentFeeds, commentThreads, chanCache, chanConts, ytdlpCache]) m.clear(); resetSession(); return 'Caches cleared.'; }
   throw new Error('Unknown repair.');
 };
+
+// ---------- changing your music library (through the sign-in) ----------
+const checkPl = (id) => { if (!/^[\w-]{2,64}$/.test(String(id || ''))) throw new Error('Bad playlist id.'); return String(id); };
+// Save an album or playlist to your library, or take it out (the same "like" YouTube Music uses for this).
+handlers['mu:save'] = async (playlistId, on) => {
+  const i = await authed();
+  await i.actions.execute(on ? '/like/like' : '/like/removelike', { target: { playlistId: checkPl(playlistId) } });
+  libIds = null; return true;
+};
+// What is in the library right now (ids of saved playlists and albums, and artists), so pages can show "Saved".
+let libIds = null, libAt = 0;
+handlers['mu:libraryIds'] = async () => {
+  if (libIds && Date.now() - libAt < 5 * 60 * 1000) return libIds;
+  const l = await handlers['mu:library']();
+  libIds = { playlists: l.playlists.map((x) => x.id).concat(l.albums.map((x) => x.id)), artists: l.artists.map((x) => x.id) }; libAt = Date.now();
+  return libIds;
+};
+handlers['me:createPlaylist'] = async (title, videoIds, privacy) => {
+  title = String(title || '').trim().slice(0, 150); if (!title) throw new Error('The playlist needs a name.');
+  const ids = (Array.isArray(videoIds) ? videoIds : []).filter((v) => /^[\w-]{11}$/.test(v)).slice(0, 200);
+  const i = await authed();
+  const r = await i.actions.execute('/playlist/create', { title, privacyStatus: ['PUBLIC', 'UNLISTED', 'PRIVATE'].includes(privacy) ? privacy : 'PRIVATE', videoIds: ids, parse: false });
+  const d = r.data || r; libIds = null;
+  return { id: d.playlistId || (/"playlistId":"([\w-]+)"/.exec(JSON.stringify(d)) || [])[1] || '' };
+};
+handlers['me:removeFromPlaylist'] = async (playlistId, videoId) => { const i = await authed(); await i.playlist.removeVideos(checkPl(playlistId), [checkId(videoId)]); return true; };
+handlers['me:deletePlaylist'] = async (playlistId) => { const i = await authed(); await i.playlist.delete(checkPl(playlistId)); libIds = null; return true; };
 
 const baseStream = handlers['yt:stream'];
 handlers['yt:stream-run'] = async (id, quality, forceProxy, safe, perf) => {
