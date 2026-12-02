@@ -204,7 +204,7 @@ async function saveToPlaylist(tracks) {
   const ids = songOnly(tracks).map((t) => t.id); if (!ids.length) return;
   let lib = null; try { lib = await api().muLibrary(); } catch (e) { toast('Could not load your playlists: ' + e.message); return; }
   const me = [S.account && S.account.channel, S.account && S.account.name].filter(Boolean).map((x) => String(x).toLowerCase());
-  const mine = lib.playlists.filter((p) => me.includes(String(p.sub || '').split(' • ')[0].toLowerCase()));   // only your own playlists can take songs
+  const mine = lib.playlists.filter((p) => p.own || me.includes(String(p.sub || '').split(' • ')[0].toLowerCase()));   // only your own playlists can take songs
   const s = menu([
     { icon: 'plus', label: 'New playlist', onclick: () => newPlaylist(ids) },
     { divider: true },
@@ -403,7 +403,7 @@ function libraryPage() {
       const dls = { kind: 'playlist', id: '__dl', title: 'Downloads', sub: DL.items.size === 1 ? '1 song' : DL.items.size + ' songs', icon: 'downloadDone' };
       const me = [S.account && S.account.channel, S.account && S.account.name].filter(Boolean).map((x) => String(x).toLowerCase());
       // your own playlists can be edited and deleted; ones you saved from others can be taken out of the library instead
-      host.replaceChildren(view([liked, dls, ...sorted(lib.playlists.map((p) => Object.assign(p, { own: me.includes(String(p.sub || '').split(' • ')[0].toLowerCase()) })))]));
+      host.replaceChildren(view([liked, dls, ...sorted(lib.playlists.map((p) => Object.assign(p, { own: p.own || me.includes(String(p.sub || '').split(' • ')[0].toLowerCase()) })))]));
     } else if (pg.chip === 'albums') host.replaceChildren(lib.albums.length ? view(sorted(lib.albums)) : h('div.mempty', h('h3', 'No saved albums'), h('p', 'Tap the bookmark on an album to save it here.')));
     else if (pg.chip === 'artists') host.replaceChildren(lib.artists.length ? view(sorted(lib.artists)) : h('div.mempty', h('h3', 'No artists yet'), h('p', 'Subscribe to an artist to see them here.')));
     else if (pg.chip === 'songs') { const p = lib.liked || { id: 'LM' }; host.replaceChildren(skeleton(6)); fill(host, () => api().muPrivate('LM'), (r) => {

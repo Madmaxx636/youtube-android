@@ -1245,6 +1245,15 @@ handlers['mu:library'] = async () => {
     else if (/^VL/.test(bid)) out.playlists.push({ kind: 'playlist', id: bid.slice(2), auth: true, title, sub: lines.filter((x) => !/views?/.test(x)).join(' • ') || 'Playlist', thumb });
     else if (/^UC[\w-]{22}$/.test(bid)) out.artists.push({ kind: 'artist', id: bid, title, sub: lines.join(' • ') || 'Artist', thumb });
   }
+  // The music library page leaves out playlists you made recently (and many made on YouTube); your own playlists come from the account's list.
+  try {
+    const mine = (await tvPages(i, 'FEplaylist_aggregation', 2)).map(tilePlaylist).filter(Boolean)
+      .filter((p) => /^(Private|Public|Unlisted)\b/.test(p.meta) && !['LL', 'WL'].includes(p.id) && !seen.has('VL' + p.id))
+      .map((p) => ({ kind: 'playlist', id: p.id, auth: true, own: true, title: p.title, sub: p.meta, thumb: p.thumb }));
+    for (const p of out.playlists) p.own = p.own || false;
+    const fresh = mine.filter((p) => /today|yesterday|hours? ago|minutes? ago/i.test(p.sub)), rest = mine.filter((p) => !fresh.includes(p));
+    out.playlists = [...fresh, ...out.playlists, ...rest];
+  } catch {}
   return out;
 };
 // The songs of one of your own lists (Liked Music, or a private or unlisted playlist) through the sign-in.

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Music mode Library and "Save to playlist" now include all your own playlists. YouTube Music's library page leaves out playlists you just made (and many made on YouTube), so a new playlist never showed up; your own playlists now come from your account's list, newest first.
+
 - Music mode: songs on some album pages showed "N/A" instead of the artist.
 - Songs get their small "downloaded" mark as soon as the download finishes (and lose it when it is removed), without reopening the page.
 - Check and repair: the text at the top was partly hidden under the header.
