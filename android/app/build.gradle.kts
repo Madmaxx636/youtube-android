@@ -52,7 +52,7 @@ android {
 }
 
 dependencies {
-    implementation("androidx.webkit:webkit:1.12.1")
+    implementation("androidx.webkit:webkit:1.18.0")
     // yt-dlp on the phone: it finds the video and sound addresses, as it does in the desktop app.
     implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
 }

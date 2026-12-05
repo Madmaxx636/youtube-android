@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Updated the build: Android Gradle Plugin 9.5.3 (was 9.2.1), Gradle 9.9.3 (was 9.6.0) and AndroidX WebKit 1.18.0 (was 1.12.1). yt-dlp's library and youtubei.js were already the newest.
+- Removed unused music-mode styles left over from the first layout.
+
 ## 0.6.2
 
 - Music mode Library and "Save to playlist" now include all your own playlists. YouTube Music's library page leaves out playlists you just made (and many made on YouTube), so a new playlist never showed up; your own playlists now come from your account's list, newest first.
