@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.3
 
 - Updated the build: Android Gradle Plugin 9.5.3 (was 9.2.1), Gradle 9.9.3 (was 9.6.0) and AndroidX WebKit 1.18.0 (was 1.12.1). yt-dlp's library and youtubei.js were already the newest.
 - Removed unused music-mode styles left over from the first layout.
