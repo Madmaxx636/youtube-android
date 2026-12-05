@@ -3,18 +3,37 @@
 An Android YouTube client for phones and tablets whose interface follows the official app's, running in a WebView, with the
 YouTube side done in JavaScript on the device by [youtubei.js](https://github.com/LuanRT/YouTube.js).
 
+## What it does
+
+- **YouTube:** Home, Shorts, Subscriptions and You; search with filters; channels, playlists, comments (read, post, like), history
+  that syncs with your account, picture-in-picture, full screen, SponsorBlock, captions, and a Customize layout screen
+  (Settings) for the order of the tabs and buttons.
+- **Music mode:** one tap on the note in the top bar turns the whole app into a YouTube Music style app (after the 2026 app):
+  Home, Search (with Explore) and Library; album, playlist and artist pages; a now-playing screen with lyrics, related songs
+  and a queue you can reorder; your music library (save albums and playlists, like songs, subscribe to artists, make, edit
+  and delete playlists); downloads that play without a connection; a sleep timer; background playback with lock-screen and
+  notification controls.
+- **Updates itself:** looks for a newer release on GitHub (at most every 12 hours, or Settings, About, Check for updates),
+  checks the download against the release's SHA-256 and hands it to Android's installer, which asks before installing.
+- **Check and repair** (Settings): tests the connection, whether YouTube asks this connection to prove it is not a bot,
+  the sign-in, the video engine and the settings, and offers a fix for each problem.
+
 ## How it fits together
 
 - `www/` is the app: `index.html` and the interface in `ui/` (`main.js` starts it; `nav.js` pages and tabs; `watch.js` player, mini player and sheets; `engine.js` playback; `screens/` the rest; `styles.css`), plus
   - `backend.js`: the desktop app's main process, ported to run in the page. It looks videos up, searches, reads comments and
-    channels, signs in and reports watch history with youtubei.js. Stream addresses come from yt-dlp, which runs on the phone
+    channels, signs in and reports watch history with youtubei.js. Signed in, stream addresses come from the sign-in's TV
+    player first (much faster); otherwise, or if that fails, from yt-dlp, which runs on the phone
     (see below) with the same format choices as the desktop app; if yt-dlp is not available, youtubei.js's iOS client is the
     fallback, but YouTube only lets that play for about the first minute.
   - `boot.js`: provides `window.api` (what the desktop app's preload script gave the page) on top of `backend.js` and the native bridge.
   - `lib/youtubei.js`: youtubei.js 18.3.0, the browser build.
 - `android/` is the shell (about 22 MB, arm64 only): one activity with a WebView that serves `www/` from the package's assets and does network requests
   for the page (`AndroidBridge.fetch`), so the browser's cross-origin rules do not get in the way. It also handles full screen
-  video, the back button, YouTube links and the clipboard.
+  video, picture-in-picture, the back button, YouTube links and the clipboard, the music notification (`MusicService`),
+  downloads (`Downloads`, served back to the player from `/offline/`) and the app's own updater (`Updater`).
+- `tools/rig/` is a test rig: it serves `www/` in a hidden, muted Electron window with a stand-in for the native bridge,
+  for looking at the interface on a computer (it cannot play YouTube's streams).
 
 ## The video engine
 
@@ -22,7 +41,7 @@ YouTube hands out full-length stream addresses only to clients that carry a proo
 the app cannot get. yt-dlp deals with that, so the app bundles it through the
 [youtubedl-android](https://github.com/yausername/youtubedl-android) library (a Python runtime plus yt-dlp inside the app).
 The engine starts when the app starts, checks for a newer yt-dlp once a day, and can be updated by hand in Settings,
-Video & audio, Troubleshooting. Its state is shown in Settings, About.
+About or from Check and repair. Its state is shown in Settings, About.
 
 Media requests to YouTube's video servers are answered by the shell in bounded 2 MB pieces (`MainActivity.media`), because
 those servers refuse open-ended ranges, which is what a video element asks for.
@@ -40,5 +59,4 @@ A release build is signed with a key read from `~/.youtube-android-keystore/keys
 
 ## Not in this version yet
 
-Downloads, SponsorBlock-style extras that need the desktop app's helper programs, the floating mini player window, the
-stream cache proxy, background audio with a media notification, and picture-in-picture.
+Cast, voice search, and a release signing key (APKs are signed with the debug key, so each one installs over the last).
