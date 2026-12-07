@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.4
 
 - Licensing: the app is now released under the GNU GPL version 3 (it was labelled MIT, which did not fit the GPL-licensed youtubedl-android library it includes). Third-party licences and notices are in `THIRD-PARTY-NOTICES.md` and inside the APK. Nothing about how the app works changes.
 
