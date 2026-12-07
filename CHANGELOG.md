@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Licensing: the app is now released under the GNU GPL version 3 (it was labelled MIT, which did not fit the GPL-licensed youtubedl-android library it includes). Third-party licences and notices are in `THIRD-PARTY-NOTICES.md` and inside the APK. Nothing about how the app works changes.
+
 ## 0.6.3
 
 - Updated the build: Android Gradle Plugin 9.5.3 (was 9.2.1), Gradle 9.9.3 (was 9.6.0) and AndroidX WebKit 1.18.0 (was 1.12.1). yt-dlp's library and youtubei.js were already the newest.

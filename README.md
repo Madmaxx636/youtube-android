@@ -3,6 +3,8 @@
 An Android YouTube client for phones and tablets whose interface follows the official app's, running in a WebView, with the
 YouTube side done in JavaScript on the device by [youtubei.js](https://github.com/LuanRT/YouTube.js).
 
+> Unofficial. Not affiliated with, endorsed by or sponsored by YouTube or Google. YouTube and YouTube Music are trademarks of Google LLC.
+
 ## What it does
 
 - **YouTube:** Home, Shorts, Subscriptions and You; search with filters; channels, playlists, comments (read, post, like), history
@@ -60,3 +62,7 @@ A release build is signed with a key read from `~/.youtube-android-keystore/keys
 ## Not in this version yet
 
 Cast, voice search, and a release signing key (APKs are signed with the debug key, so each one installs over the last).
+
+## Licence
+
+GNU General Public License version 3 (`LICENSE`), because the app includes [youtubedl-android](https://github.com/yausername/youtubedl-android), which is GPL-3.0. Each release's source is the tag with the same version number. Releases up to 0.6.3 were labelled MIT; use 0.6.4 or later. The other components and their licences are listed in `THIRD-PARTY-NOTICES.md`.
