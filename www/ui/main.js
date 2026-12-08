@@ -1,6 +1,7 @@
 import { h } from './dom.js';
 import { app } from './app.js';
 import { applyLayout } from './layout.js';
+import { videoMenu } from './videomenu.js';
 import * as updates from './updates.js';
 import { S, loadState, applyTheme, measure, on, queue } from './state.js';
 import * as nav from './nav.js';
@@ -29,7 +30,7 @@ export async function start() {
     signIn, accountMenu, bugReport, openSettings, closeWatch: watch.close, goShorts: () => nav.switchTab('shorts'),
     openChannel, openPlaylist, openNotifications, openExplore, openHistory,
     search: (q, run) => (run ? showResults(q) : openSearch(q)),
-    videoMenu: (v) => ov.menu([{ icon: 'queue', label: 'Add to queue', onclick: () => { queue.items.push(v); ov.toast('Added to queue'); } }, { icon: 'clock', label: 'Save to Watch later', onclick: () => watch.saveMenu(v) }, { icon: 'save', label: 'Save to playlist', onclick: () => watch.saveMenu(v) }, { icon: 'download', label: 'Download', onclick: () => ov.toast('Downloads are not available yet') }, { icon: 'share', label: 'Share', onclick: () => { try { window.AndroidBridge.share('https://youtu.be/' + v.id); } catch {} } }]),
+    videoMenu: (v) => videoMenu(v),
     openShorts: (id) => openShortById(id), createMenu: () => ov.menu([{ icon: 'shorts', label: 'Create a Short', onclick: () => ov.toast('Creating videos is not available in this app') }, { icon: 'videos', label: 'Upload a video', onclick: () => ov.toast('Uploading is not available in this app') }, { icon: 'live', label: 'Go live', onclick: () => ov.toast('Going live is not available in this app') }]),
     musicMode: () => music.toggleMode(),
     openUrl: (u) => { try { window.AndroidBridge.openExternal(u); } catch {} },

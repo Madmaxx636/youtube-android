@@ -1,3 +1,5 @@
+import { setting } from './state.js';
+import { dearrow } from '../extras.js';
 // Video cards, Shorts shelves, playlist and channel rows, chips, and the endless feed.
 import { place } from './layout.js';
 import { h, ic, avatar, fmtDur, channelLookup } from './dom.js';
@@ -42,11 +44,12 @@ export function videoCard(v, o = {}) {
   const th = h('div.th', sharpImg(v.thumb, v.id, { loading: 'lazy', decoding: 'async', alt: '', draggable: 'false' }), badge(v), bar(v));
   const more = h('button.ib.more', { 'aria-label': 'More options', onclick: (e) => { e.stopPropagation(); app.videoMenu(v); } }, ic('more'));
   const open = () => app.openVideo(v, o.ctx);
-  if (o.variant === 'row') return h('article.vc.row', { onclick: open }, th, h('div.txt', h('h3', v.title), h('p.meta', meta(v))), more);
+  const tag = (card) => { card.dataset.vid = v.id || ''; card.dataset.ch = v.channelId || ''; card.dataset.chn = (v.channel || '').toLowerCase(); if (setting('dearrow')) dearrow(v.id).then((r) => { if (!r) return; const t = card.querySelector('h3'), im = th.querySelector('img'); if (r.title && t) t.textContent = r.title; if (r.thumb && im) { im.onerror = null; const old = im.src; im.onerror = () => { im.onerror = null; im.src = old; }; im.src = r.thumb; } }); return card; };
+  if (o.variant === 'row') return tag(h('article.vc.row', { onclick: open }, th, h('div.txt', h('h3', v.title), h('p.meta', meta(v))), more));
   const av = avatar(v.channelThumb, v.channel, 'av', v.channelId, v.id);
   if (!v.channelId && v.id) channelLookup('', v.id).then((r) => { if (r) v.channelId = r.id; });
   av.addEventListener('click', (e) => { if (v.channelId) { e.stopPropagation(); app.openChannel(v.channelId); } });
-  return h('article.vc', { onclick: open }, th, h('div.info', av, h('div.txt', h('h3', v.title), h('p.meta', meta(v))), more));
+  return tag(h('article.vc', { onclick: open }, th, h('div.info', av, h('div.txt', h('h3', v.title), h('p.meta', meta(v))), more)));
 }
 export function playlistCard(p) {
   return h('article.vc.pl', { onclick: () => app.openPlaylist(p.id) },

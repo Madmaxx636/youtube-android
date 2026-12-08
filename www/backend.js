@@ -158,6 +158,16 @@ const checkId = (id) => { if (!/^[\w-]{11}$/.test(String(id || ''))) throw new E
 const checkLang = (l) => { if (!/^[\w-]{2,24}$/.test(String(l || ''))) throw new Error('Bad language.'); return l; };
 const tileLines = (t) => (t.metadata?.tileMetadataRenderer?.lines || []).map((l) => (l.lineRenderer?.items || []).map((x) => rt(x.lineItemRenderer?.text)).filter((s) => s && s !== '•'));
 const tileThumb = (t) => fixUrl((t.header?.tileHeaderRenderer?.thumbnail?.thumbnails || []).slice(-1)[0]?.url);
+// The tile's own menu carries one-time tokens for "Not interested", "Don't recommend channel" and "Remove from watch history".
+function tileTokens(t) {
+  const out = {};
+  for (const m of t.onLongPressCommand?.showMenuCommand?.menu?.menuRenderer?.items || []) {
+    const it = m.menuServiceItemRenderer; if (!it) continue;
+    const label = rt(it.text) || '', tok = /"feedbackToken":"([\w-]{20,})"/.exec(JSON.stringify(it))?.[1]; if (!tok) continue;
+    if (/not interested/i.test(label)) out.notInterested = tok; else if (/recommend/i.test(label)) out.noChannel = tok; else if (/remove from watch history/i.test(label)) out.history = tok;
+  }
+  return out;
+}
 function tileVideo(t) {
   const type = t.contentType;
   if (type !== 'TILE_CONTENT_TYPE_VIDEO' && type !== 'TILE_CONTENT_TYPE_SHORTS') return null;
@@ -172,6 +182,7 @@ function tileVideo(t) {
     id, title: rt(t.metadata?.tileMetadataRenderer?.title), channel: first && first !== views && first !== published ? first : '',
     channelId: /"browseId":"(UC[\w-]{22})"/.exec(JSON.stringify(t))?.[1] || '', channelThumb: '',
     views, published, duration, thumb: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`, isShort: type === 'TILE_CONTENT_TYPE_SHORTS',
+    tokens: tileTokens(t),
     watchedPct: Number((t.header?.tileHeaderRenderer?.thumbnailOverlays || []).map((o) => o.thumbnailOverlayResumePlaybackRenderer?.percentDurationWatched).find((x) => x != null)) || 0,
   };
 }
@@ -773,6 +784,15 @@ export const handlers = {
   },
   // YouTube's own resume positions for recently watched videos, so every thumbnail can show its progress bar.
   async 'me:progress'() { const i = await authed(); return tileVideos(await tvPages(i, 'FEhistory', 8)).filter((v) => v.watchedPct > 0).map((v) => ({ id: v.id, pct: v.watchedPct })); },
+  // Sends one of those tokens (what the same menu item does on YouTube). Only YouTube saying it was processed counts.
+  async 'me:feedback'(token) {
+    if (!/^[\w-]{20,}$/.test(String(token || ''))) throw new Error('YouTube did not offer that for this video.');
+    const i = await authed();
+    const d = (await i.actions.execute('/feedback', { feedbackTokens: [String(token)] })).data || {};
+    const fr = d.feedbackResponses;
+    if (d.error || !Array.isArray(fr) || !fr.length || !fr.every((x) => x && x.isProcessed === true)) throw new Error('YouTube did not accept it.');
+    return true;
+  },
   async 'me:history'() { const i = await authed(); return tileVideos(await tvPages(i, 'FEhistory', 2)); },
   async 'me:playlists'() { const i = await authed(); return (await tvPages(i, 'FEplaylist_aggregation', 2)).map(tilePlaylist).filter(Boolean); },
   async 'me:rate'(id, kind) {
@@ -1345,12 +1365,13 @@ const baseStream = handlers['yt:stream'];
 handlers['yt:stream-run'] = async (id, quality, forceProxy, safe, perf) => {
   checkId(id);
   const q = quality || cfg().quality || 'auto', key = id + '|' + q, hit = resolveCache2.get(key);
-  if (hit && Date.now() - hit.at < 20 * 60 * 1000) return hit.v;
+  const skip = new Set(perf?.skip || []);   // ways of finding this video that just failed to play it
+  if (hit && Date.now() - hit.at < 20 * 60 * 1000 && !skip.size) return hit.v;
   let v = null;
   const t0 = Date.now();
   // Signed in, the TV lookup answers in a fraction of a second (yt-dlp takes about 12 on a phone), so it goes first and yt-dlp is the fallback.
-  if (acc.read().active && cfg().signinFallback !== false) { try { v = await tvStreams(id, q, perf); } catch (e) { tvState.last = { at: Date.now(), id, ok: false, err: String(e.message || e) }; console.log('[t] sign-in lookup failed: ' + String(e && e.message || e).slice(0, 200)); dlog('warn', 'sign-in lookup:', e); } }
-  if (!v && engineReady()) { try { v = await ytdlpStreams(id, q, perf); console.log('[t] yt-dlp ' + (v ? 'ok' : 'none') + ' in ' + (Date.now() - t0) + ' ms'); } catch (e) { console.log('[t] yt-dlp failed after ' + (Date.now() - t0) + ' ms: ' + (e && e.message || e)); dlog('warn', 'yt-dlp:', e); } } else if (!v) console.log('[t] yt-dlp engine not ready');
+  if (acc.read().active && cfg().signinFallback !== false && !skip.has('signin')) { try { v = await tvStreams(id, q, perf); } catch (e) { tvState.last = { at: Date.now(), id, ok: false, err: String(e.message || e) }; console.log('[t] sign-in lookup failed: ' + String(e && e.message || e).slice(0, 200)); dlog('warn', 'sign-in lookup:', e); } }
+  if (!v && engineReady() && !skip.has('ytdlp')) { try { v = await ytdlpStreams(id, q, perf); if (v) v = { ...v, via: v.via || 'ytdlp' }; console.log('[t] yt-dlp ' + (v ? 'ok' : 'none') + ' in ' + (Date.now() - t0) + ' ms'); } catch (e) { console.log('[t] yt-dlp failed after ' + (Date.now() - t0) + ' ms: ' + (e && e.message || e)); dlog('warn', 'yt-dlp:', e); } } else if (!v) console.log('[t] yt-dlp engine not ready');
   if (!v) v = await pickStreams(id, q);
   resolveCache2.set(key, { v, at: Date.now() }); capMap(resolveCache2, 20);
   return v;
@@ -1358,6 +1379,7 @@ handlers['yt:stream-run'] = async (id, quality, forceProxy, safe, perf) => {
 handlers['yt:stream'] = async (id, quality, forceProxy, safe, perf) => {
   checkId(id);
   const key = id + '|' + (quality || cfg().quality || 'auto'), hit = resolveCache2.get(key);
+  if (perf?.skip?.length) { resolveCache2.delete(key); return handlers['yt:stream-run'](id, quality, forceProxy, safe, perf); }
   if (hit && Date.now() - hit.at < 20 * 60 * 1000) return hit.v;
   streamFg++;
   try { return await lookupStream(key, () => handlers['yt:stream-run'](id, quality, forceProxy, safe, perf)); } finally { streamFg--; }

@@ -6,6 +6,8 @@ import { page, push, pop } from '../nav.js';
 import { pick, toast, confirmDialog } from '../overlay.js';
 import { GROUPS, orderOf, defaults, applyLayout } from '../layout.js';
 import { checkForUpdate } from '../updates.js';
+import { blocked, backupText, parseBackup } from '../../extras.js';
+import { dialog } from '../overlay.js';
 import { DEFAULTS } from '../state.js';
 
 const sw = (key, invert) => { const on = () => (invert ? !setting(key) : !!setting(key)); const el = h('span.sw' + (on() ? '.on' : ''), h('i')); el.toggle = async () => { await setSetting(key, invert ? on() : !on()); el.classList.toggle('on', on()); }; return el; };
@@ -33,6 +35,7 @@ export function openSettings() {
       row({ icon: 'history', title: 'History & privacy', sub: 'Watch history, search history', onclick: privacy }),
       row({ icon: 'sparkle', title: 'SponsorBlock', sub: 'Skip sponsors and other segments', onclick: sponsor }),
       row({ icon: 'tune', title: 'Check and repair', sub: 'Find and fix problems with the connection, sign-in, video engine and updates', onclick: repair }),
+      row({ icon: 'eye', title: 'Content and extras', sub: 'DeArrow, dislike counts, blocked channels, per-channel memory, backup', onclick: content }),
       row({ icon: 'info', title: 'About', sub: 'Version, updates, video engine, bug report', onclick: about }));
     // Autoplay is stored as a mode; the switch flips between "endless" and "off"
     const ap = b.querySelector('.srow2:nth-child(3) .sw'); if (ap) { ap.classList.toggle('on', setting('autoplayMode') !== 'off'); ap.parentNode.onclick = async () => { const m = setting('autoplayMode') === 'off' ? 'endless' : 'off'; await setSetting('autoplayMode', m); ap.classList.toggle('on', m !== 'off'); }; }
@@ -84,6 +87,31 @@ function captions() {
 }
 function dataSaving() {
   sub('Data saving', (b) => b.append(row({ icon: 'storage', title: 'Data saver', sub: 'Plays at ' + setting('dataSaverRes') + 'p or lower', toggle: { key: 'dataSaver' } }), row({ icon: 'phone', title: 'Battery saver', sub: 'Plays at ' + setting('powerRes') + 'p or lower', toggle: { key: 'powerSaver' } })));
+}
+function content() {
+  sub('Content and extras', (b) => {
+    b.append(
+      row({ icon: 'eye', title: 'DeArrow', sub: 'Show crowd-written titles and thumbnails instead of clickbait. Pages already open change next time', toggle: { key: 'dearrow' } }),
+      row({ icon: 'dislike', title: 'Show dislike counts', sub: 'Estimates from Return YouTube Dislike (the video id is sent to it)', toggle: { key: 'showDislikes' } }),
+      row({ icon: 'speed', title: 'Remember speed and captions per channel', toggle: { key: 'rememberPerChannel' } }),
+      row({ icon: 'block', title: 'Blocked channels', sub: 'Channels hidden from Home, Search and suggestions', onclick: blockedList }),
+      section('Backup'),
+      row({ icon: 'share', title: 'Back up settings', sub: 'Shares your settings and blocked channels as text. Your sign-in is never included', onclick: () => { try { window.AndroidBridge.share(backupText(S.settings)); } catch (e) { toast('Could not share: ' + e.message); } } }),
+      row({ icon: 'download', title: 'Restore from a backup', sub: 'Paste the text you saved', onclick: restore }));
+  });
+}
+function blockedList() {
+  sub('Blocked channels', (b) => {
+    const box = h('div');
+    const draw = () => { const l = blocked.list(); box.replaceChildren(...(l.length ? l.map((c) => row({ icon: 'block', title: c.name || c.id, sub: 'Tap to unblock', onclick: () => { blocked.remove(c); toast('Unblocked'); draw(); } })) : [h('p.rnote.top', "None. Use \"Don't recommend\" in a video's menu.")])); };
+    draw(); b.append(box);
+  });
+}
+async function restore() {
+  const text = await dialog({ title: 'Restore from a backup', input: { placeholder: 'Paste the backup text' }, actions: [{ label: 'Cancel', value: false }, { label: 'Restore', value: true }] });
+  if (typeof text !== 'string' || !text.trim()) return;
+  try { const r = parseBackup(text, DEFAULTS); for (const [k, v] of Object.entries(r.settings)) await setSetting(k, v); r.restore(); applyLayout(); toast('Restored'); }
+  catch (e) { toast(e.message); }
 }
 function privacy() {
   sub('History & privacy', (b) => b.append(row({ icon: 'history', title: 'Pause watch history', sub: 'Videos you watch will not be added to your history', toggle: { key: 'pauseHistory' } }),

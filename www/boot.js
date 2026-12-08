@@ -1,6 +1,7 @@
 // Sets up window.api (what the desktop app's preload script provided) on top of the in-page backend and the native bridge,
 // then starts the app.
 import { handlers, on } from './backend.js';
+import { filterFeed } from './extras.js';
 
 const call = async (name, ...args) => {
   const fn = handlers[name];
@@ -32,14 +33,15 @@ window.__updState = (st) => cbs.update.forEach((f) => f(st));   // the native up
 window.__media = (cmd) => cbs.media.forEach((f) => f(cmd));      // called by the native media notification
 window.__openVideo = (id) => cbs.openVideo.forEach((f) => f(id)); // called when a YouTube link is opened with this app
 
+const feed = (name) => (...a) => call(name, ...a).then(filterFeed);   // blocked channels and hidden videos drop out
 window.api = {
-  home: (s) => call('yt:home', s), search: (q, f) => call('yt:search', q, f), suggest: (q) => call('yt:suggest', q),
-  video: (id) => call('yt:video', id), comments: (id, s, c) => call('yt:comments', id, s, c), replies: (c, m) => call('yt:replies', c, m),
+  home: feed('yt:home'), search: feed('yt:search'), suggest: (q) => call('yt:suggest', q),
+  video: feed('yt:video'), comments: (id, s, c) => call('yt:comments', id, s, c), replies: (c, m) => call('yt:replies', c, m),
   commentReply: (c, t) => call('me:commentReply', c, t), commentLike: (c, o) => call('me:commentLike', c, o),
   channel: (id) => call('yt:channel', id), channelInfo: (id) => call('yt:channelInfo', id), channelTab: (id, t, s, c) => call('yt:channelTab', id, t, s, c),
   meProgress: () => call('me:progress'), stream: (id, q, force, safe, perf) => call('yt:stream', id, q, force, safe, perf), streamJs: (id, q, clients) => call('yt:stream-js', id, q, false, false, {}, clients),
   download: (id, k, o) => call('yt:download', id, k, o), openDownloads: none, relaunch: () => location.reload(), quit: () => B.finish && B.finish(),
-  streamStats: () => Promise.resolve([]), relatedMore: (id) => call('yt:related-more', id), playerCheck: none,
+  streamStats: () => Promise.resolve([]), relatedMore: feed('yt:related-more'), playerCheck: none,
   spellSuggest: () => null,
   // What the desktop app's preload offered for the log: warnings go to the shell's log file, the report is built here and in the shell.
   pageLog: (level, msg) => { try { B.log && B.log(level, String(msg)); } catch {} return Promise.resolve(); },
@@ -66,8 +68,8 @@ window.api = {
   dlStart: (id, url, meta) => { B.dlStart(id, url, JSON.stringify(meta || {})); }, dlCancel: (id) => B.dlCancel && B.dlCancel(id), dlList: () => { try { return JSON.parse(B.dlList()); } catch { return { items: [], active: {}, bytes: 0 }; } },
   dlRemove: (id) => { try { return B.dlRemove(id); } catch { return false; } }, dlHas: (id) => { try { return !!B.dlHas(id); } catch { return false; } }, onDl: (cb) => cbs.dl.push(cb), muPrivate: (id, c) => call('mu:private', id, c),
   mHome: (c, s) => call('m:home', c, s), mSearch: (q, f) => call('m:search', q, f), mMore: (t) => call('m:more', t), mShorts: (s) => call('m:shorts', s),
-  meSubs: () => call('me:subs'), meSubsMore: (c) => call('me:subs-more', c), meHistory: () => call('me:history'), mePlaylists: () => call('me:playlists'),
-  rate: (id, k) => call('me:rate', id, k), subscribe: (c, o) => call('me:subscribe', c, o), postComment: (id, t) => call('me:comment', id, t),
+  meSubs: feed('me:subs'), meSubsMore: (c) => call('me:subs-more', c), meHistory: () => call('me:history'), mePlaylists: () => call('me:playlists'),
+  feedback: (t) => call('me:feedback', t), rate: (id, k) => call('me:rate', id, k), subscribe: (c, o) => call('me:subscribe', c, o), postComment: (id, t) => call('me:comment', id, t),
   addToPlaylist: (p, v) => call('me:addToPlaylist', p, v), playlist: (id) => call('yt:playlist', id), subsList: (id) => call('yt:subs-list', id),
   subsGet: (id, l, a) => call('yt:subs-get', id, l, a), downloadPlaylist: (id, k, o) => call('yt:download-playlist', id, k, o), cancelDownload: () => Promise.resolve(true),
   getSettings: () => call('settings:get'), setSettings: (p) => call('settings:set', p),

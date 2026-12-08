@@ -14,6 +14,14 @@ It carries a Python runtime (Python Software Foundation License, https://github.
 Licence: Apache-2.0 (https://www.apache.org/licenses/LICENSE-2.0)  
 Source: https://android.googlesource.com/platform/frameworks/support
 
+## SmartTube (approach adapted, no code copied)
+
+Content controls, DeArrow, per-channel memory, backup and the playback recovery rules follow how SmartTube does them.  
+Source: https://github.com/yuliskov/SmartTube and https://github.com/yuliskov/MediaServiceCore  
+Licence: MIT, Copyright (c) Yuriy L (yuliskov)
+
+DeArrow data and thumbnails come from https://dearrow.ajay.app and dislike estimates from https://returnyoutubedislike.com.
+
 ## youtubei.js 18.3.0
 
 Licence: MIT  

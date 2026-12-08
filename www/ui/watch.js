@@ -2,6 +2,7 @@
 import { place } from './layout.js';
 import { h, ic, fmtDur, fmtCount, avatar, linkify, clamp, dateText } from './dom.js';
 import { app } from './app.js';
+import { dearrow, dislikes, perChannel } from '../extras.js';
 import { S, on, setting, setSetting, ratings, isSubscribed, setSubscribed, ensureSubs, localHistory, progress, queue, barColors } from './state.js';
 import { sheet, menu, pick, toast } from './overlay.js';
 import { videoCard, shortsShelf, chips } from './cards.js';
@@ -48,7 +49,8 @@ export function openVideo(v, c) {
   E.flushHistory();
   if (video.parentNode !== wp) { wp.insertBefore(video, wp.firstChild); video.loop = false; video.classList.remove('sv'); video.ontimeupdate = null; }
   cur = { ...v }; info = null; related = []; E.open(v.id); E.state.info = null;
-  localHistory.add(v);
+  E.state.noHistory = !!(c && c.noHistory);   // "Play without history": nothing is added here or on YouTube
+  if (!E.state.noHistory) localHistory.add(v);
   mode = 'full'; el.className = 'full'; el.style.cssText = ''; document.getElementById('app').classList.add('watching');
   setMini(false); $('.perr').textContent = ''; $('.upnext').classList.remove('on'); clearTimeout(nextTimer);
   renderShell(); showCtl(true);
@@ -57,9 +59,11 @@ export function openVideo(v, c) {
   E.state.quality = qualityPref(); E.state.qualityFor = v.id;
   E.load(v.id, { quality: qualityPref(), start });
   E.loadSegments(v.id);
-  hasApi() && window.api.video(v.id).then((i) => { if (!cur || cur.id !== v.id) return; info = i; E.state.info = i; related = i.related || []; localHistory.add({ ...cur, title: i.title || cur.title, channel: i.channel, channelId: i.channelId, duration: cur.duration });
+  hasApi() && window.api.video(v.id).then((i) => { if (!cur || cur.id !== v.id) return; info = i; E.state.info = i; related = i.related || []; applyChannel(i.channelId); if (!E.state.noHistory) localHistory.add({ ...cur, title: i.title || cur.title, channel: i.channel, channelId: i.channelId, duration: cur.duration });
     Object.assign(cur, { title: i.title || cur.title, channel: i.channel, channelId: i.channelId, channelThumb: i.channelThumb || cur.channelThumb }); renderDetails(); drawTitle();
-    if (setting('subDefaultOn') && i.captionTracks && i.captionTracks.length) setCaptions(true);
+    const mem = setting('rememberPerChannel') ? perChannel.get(i.channelId) : null;
+    if (mem && mem.subs !== undefined) { if (mem.subs !== 'off') { const [lang, a] = mem.subs.split('|'); if ((i.captionTracks || []).some((t) => t.lang === lang && !!t.auto === !!a)) { E.state.capKey = mem.subs; E.loadCaptions(v.id, lang, !!a); } } }
+    else if (setting('subDefaultOn') && i.captionTracks && i.captionTracks.length) setCaptions(true);
     if (setting('prefetchNext')) { const n = related.find((x) => !x.isShort); n && window.api.prefetch(n.id).catch(() => {}); n && E.prefetchStream(n.id); }
   }).catch((e) => { console.log('[t] details: ' + (e && e.stack || e)); if (cur && cur.id === v.id && !info) $('.perr').textContent = 'Could not load this video: ' + e.message; });   // (a page problem after the details arrived must not cover a working player)
   if (S.signedIn) ensureSubs().then(() => cur && renderDetails());
@@ -239,9 +243,11 @@ async function qualityMenu() {
   if (!v) return; E.state.quality = v; E.state.qualityFor = cur.id;   // for this video only: the default is changed in Settings
   toast('Quality: ' + (v === 'auto' ? 'highest available' : v + 'p')); E.load(cur.id, { quality: v, start: video.currentTime });
 }
+// The speed last chosen for this channel (adapted from SmartTube).
+function applyChannel(ch) { const m = setting('rememberPerChannel') ? perChannel.get(ch) : null; if (m && m.speed) { E.state.speed = m.speed; video.playbackRate = m.speed; } }
 async function speedMenu() {
   const v = await pick({ title: 'Playback speed', value: E.state.speed, options: [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((x) => [x, x === 1 ? 'Normal' : x + '×']) });
-  if (v) E.setSpeed(v);
+  if (v) { E.setSpeed(v); if (setting('rememberPerChannel') && cur) perChannel.set(cur.channelId, { speed: v }); }
 }
 async function captionsMenu() {
   const tracks = (info && info.captionTracks) || [];
@@ -249,6 +255,7 @@ async function captionsMenu() {
   const opts = [['off', 'Off'], ...tracks.map((t) => [t.lang + (t.auto ? '|a' : ''), t.name])];
   const v = await pick({ title: 'Captions', value: E.state.cues.length ? E.state.capKey : 'off', options: opts });
   if (!v) return;
+  if (setting('rememberPerChannel') && cur) perChannel.set(cur.channelId, { subs: v });
   if (v === 'off') { E.state.cues = []; E.state.capKey = 'off'; return; }
   const [lang, a] = v.split('|'); E.state.capKey = v; E.loadCaptions(cur.id, lang, !!a);
 }
@@ -268,7 +275,7 @@ function renderDetails() {
   const mine = ratings.get(cur.id);
   const subBtn = h('button.sub'); bindSubscribe(subBtn, info.channelId || cur.channelId);
   const actions = h('div.actions',
-    h('div.seg', { style: place('acts', 'like') }, h('button.act' + (mine === 'like' ? '.on' : ''), { onclick: () => rate('like') }, ic(mine === 'like' ? 'likeOn' : 'like'), likes ? h('span', likes) : null), h('button.act.dis' + (mine === 'dislike' ? '.on' : ''), { 'aria-label': 'Dislike', onclick: () => rate('dislike') }, ic(mine === 'dislike' ? 'dislikeOn' : 'dislike'))),
+    h('div.seg', { style: place('acts', 'like') }, h('button.act' + (mine === 'like' ? '.on' : ''), { onclick: () => rate('like') }, ic(mine === 'like' ? 'likeOn' : 'like'), likes ? h('span', likes) : null), h('button.act.dis' + (mine === 'dislike' ? '.on' : ''), { 'aria-label': 'Dislike', onclick: () => rate('dislike') }, ic(mine === 'dislike' ? 'dislikeOn' : 'dislike'), h('span.dcount'))),
     h('button.act', { style: place('acts', 'share'), onclick: share }, ic('share'), h('span', 'Share')),
     h('button.act', { style: place('acts', 'download'), onclick: () => toast('Downloads are not available yet') }, ic('download'), h('span', 'Download')),
     h('button.act', { style: place('acts', 'save'), onclick: () => saveMenu(cur) }, ic('save'), h('span', 'Save')),
@@ -279,6 +286,11 @@ function renderDetails() {
     h('div.w-ch', { }, avatar(info.channelThumb || cur.channelThumb, info.channel || cur.channel, 'av', info.channelId || cur.channelId), h('div.w-chn', { onclick: () => app.openChannel(info.channelId || cur.channelId) }, h('b', info.channel || cur.channel), h('span', info.subs || ' ')), subBtn),
     actions, playlistTeaser(), commentsTeaser(), relatedBlock()];
   wd.replaceChildren(h('div.w-main', ...sections.slice(0, 6)), sections[6]);
+  extraInfo(cur.id);
+}
+function extraInfo(id) {
+  if (setting('showDislikes')) dislikes(id).then((n) => { const el2 = wd.querySelector('.dcount'); if (el2 && cur && cur.id === id && n != null) el2.textContent = fmtCount(n); });
+  if (setting('dearrow')) dearrow(id).then((r) => { const t = wd.querySelector('.w-title h1'); if (r && r.title && t && cur && cur.id === id) t.textContent = r.title; });
 }
 function relatedBlock() {
   const box = h('div.rel');

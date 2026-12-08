@@ -639,6 +639,13 @@ public class MainActivity extends Activity {
             c.setRequestProperty("Range", "bytes=" + a + "-" + b);
             c.setRequestProperty("User-Agent", ua);
             int code = c.getResponseCode();
+            if (code == 429 || code == 503) {   // the server asks to be left alone for a moment: wait as long as it says (at most 8 s) and ask once more
+                long wait = 2; try { wait = Math.max(1, Math.min(8, Long.parseLong(c.getHeaderField("Retry-After")))); } catch (Exception ignored) { }
+                c.disconnect(); Thread.sleep(wait * 1000);
+                c = (HttpURLConnection) new URL(url).openConnection();
+                c.setConnectTimeout(20000); c.setReadTimeout(40000); c.setRequestProperty("Range", "bytes=" + a + "-" + b); c.setRequestProperty("User-Agent", ua);
+                code = c.getResponseCode();
+            }
             if (code != 206 && code != 200) { String eb = ""; try { java.io.InputStream es = c.getErrorStream(); if (es != null) { byte[] x = new byte[200]; int n = es.read(x); if (n > 0) eb = new String(x, 0, n); } } catch (Exception ignored) { } android.util.Log.d("YTmedia", "upstream " + code + " for " + a + "-" + b + " itag " + Uri.parse(url).getQueryParameter("itag") + " c " + Uri.parse(url).getQueryParameter("c") + " mime " + Uri.parse(url).getQueryParameter("mime") + " ua " + ua + " body " + eb.replace("\n", " ")); return null; }
             String cr = c.getHeaderField("Content-Range");
             if (cr != null && cr.contains("/")) { try { info[0] = Long.parseLong(cr.substring(cr.indexOf('/') + 1).trim()); } catch (NumberFormatException ignored) { } }

@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+Features adapted from how SmartTube does them:
+
+- Video menu: Not interested and Don't recommend channel (YouTube is told when it offers that for the video; either way it is hidden on this phone), Play without history, Mark as watched, and Remove from watch history on the History page. Blocked channels drop out of Home, Search, suggestions and Subscriptions; undo in Settings, Content and extras, Blocked channels.
+- DeArrow (off unless you turn it on): crowd-written titles and thumbnails instead of clickbait.
+- Dislike counts under videos, estimated by Return YouTube Dislike.
+- Speed and captions are remembered for each channel.
+- Back up your settings and blocked channels as text, and restore them (Settings, Content and extras). The sign-in is never included.
+- Sturdier playback: a video that will not start (or fails twice) is looked up a different way, a failure in the last few seconds counts as the end instead of restarting, repeated retries wait longer, and the app waits when YouTube's servers ask it to.
+
 ## 0.6.4
 
 - Licensing: the app is now released under the GNU GPL version 3 (it was labelled MIT, which did not fit the GPL-licensed youtubedl-android library it includes). Third-party licences and notices are in `THIRD-PARTY-NOTICES.md` and inside the APK. Nothing about how the app works changes.

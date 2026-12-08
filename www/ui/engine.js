@@ -14,14 +14,20 @@ function newAudio() {
 }
 let audio = newAudio(), audioUrl = '', audioActive = false, audioGo = false, audioArm = null, loadSeq = 0, lastHardSeek = 0;
 export const state = { id: null, info: null, quality: 'auto', speed: 1, segments: [], cues: [], error: null, via: '' };
-const reconnects = { n: 0, t: 0 };
+const reconnects = { n: 0, t: 0, skip: [], timer: 0 };
 
 function reconnect(why) {
   if (!state.id) return false;
-  const now = Date.now(); if (now - reconnects.t > 120000) reconnects.n = 0;
+  // (adapted from SmartTube) A stream that gives out in the last seconds is simply the end: reloading would start the video again.
+  if (isFinite(video.duration) && video.duration > 30 && video.currentTime >= video.duration - 5) { log('failed at the very end', why); video.dispatchEvent(new Event('ended')); return false; }
+  const now = Date.now(); if (now - reconnects.t > 120000) { reconnects.n = 0; reconnects.skip = []; }
   if (reconnects.n >= 4) { log('reconnect refused', why); return false; }
   reconnects.n++; reconnects.t = now; log('reconnect', why); emit('player:note', 'Reconnecting…');
-  load(state.id, { quality: state.quality, start: video.currentTime || 0, safe: reconnects.n >= 2 }).catch(() => {});
+  // When it never got going, or failed twice, find the video another way instead of asking the same source again.
+  if ((video.currentTime < 3 || reconnects.n >= 2) && state.via && !reconnects.skip.includes(state.via)) reconnects.skip.push(state.via);
+  const id = state.id, start = video.currentTime || 0;
+  clearTimeout(reconnects.timer);   // each further try waits longer, so a server asking to be left alone is
+  reconnects.timer = setTimeout(() => { if (state.id === id) load(id, { quality: state.quality, start, safe: reconnects.n >= 2 }).catch(() => {}); }, (reconnects.n - 1) * 1500);
   return true;
 }
 function swapAudio(src, t) {
@@ -100,6 +106,7 @@ async function apply(s, t, play, my) {
 export async function load(id, o = {}) {
   const my = ++loadSeq; state.error = null;
   const perf = { data: !!setting('dataSaver'), power: !!setting('powerSaver') };
+  if (reconnects.skip.length) perf.skip = reconnects.skip.slice();
   let s;
   try { s = await api().stream(id, o.quality || state.quality || 'auto', false, !!o.safe, perf); }
   catch (e) { if (my === loadSeq) { state.error = e.message || String(e); emit('player:error', state.error); } return; }
@@ -112,7 +119,7 @@ export function prefetchStream(id, quality) {
   if (!id || !setting('prefetchNext') || setting('dataSaver') || setting('powerSaver') || !api().prefetchStream) return;
   const q = quality || String(setting('quality')); try { api().prefetchStream(id, q === '0' ? 'auto' : q, { data: false, power: false }).catch(() => {}); } catch {}
 }
-export function open(id) { state.id = id; state.segments = []; state.cues = []; histSent = null; lastSave = 0; reconnects.n = 0; }
+export function open(id) { clearTimeout(reconnects.timer); reconnects.skip = []; state.noHistory = false; state.id = id; state.segments = []; state.cues = []; histSent = null; lastSave = 0; reconnects.n = 0; }
 export function setSpeed(s) { state.speed = s; video.playbackRate = s; if (setting('rememberSpeed')) import('./state.js').then((m) => m.setSetting('speed', s)); }
 video.addEventListener('error', () => { if (state.id && video.currentSrc) { log('video error', video.error && video.error.code); reconnect('video error'); } });
 
@@ -158,7 +165,7 @@ export function saveProgress(done) {
 }
 video.addEventListener('pause', () => { if (video.currentSrc) saveProgress(); });
 video.addEventListener('timeupdate', () => { if (Date.now() - lastSave > 4000) { lastSave = Date.now(); saveProgress(); } });
-const histOn = () => S.signedIn && !setting('pauseHistory') && setting('syncHistory') !== false;
+const histOn = () => S.signedIn && !state.noHistory && !setting('pauseHistory') && setting('syncHistory') !== false;
 video.addEventListener('playing', () => {
   if (!state.id || histSent === state.id || !histOn()) return;
   histSent = state.id; histLast = Date.now();
