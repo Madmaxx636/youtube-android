@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- Android Auto: music mode appears in the car, with Home, Recent, Library and Downloads, playback controls, the up-next list and "play …" by voice. The app needs to have been opened on the phone, and Android Auto needs one setting changed (see the README).
+- Android Auto: music mode appears in the car, with Home, Recent, Library and Downloads, playback controls, the up-next list and "play …" by voice. It starts from the car even when the app is not open. Android Auto needs one setting changed first (see the README).
+- Music pauses when headphones are unplugged or the car disconnects, instead of carrying on through the phone speaker.
 - Download videos to watch without a connection, in 1080p, 720p or 360p. They are kept inside the app; find them under You, Downloads.
 - Live streams have their chat (read only).
 - Channel pages have a Posts tab with pictures, polls, videos and each post's comments.

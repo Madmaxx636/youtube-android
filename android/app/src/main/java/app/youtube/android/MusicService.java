@@ -6,6 +6,10 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
+import android.media.AudioManager;
+import android.content.IntentFilter;
+import android.content.Context;
+import android.content.BroadcastReceiver;
 import android.content.pm.ServiceInfo;
 import android.media.session.MediaSession;
 import android.os.Build;
@@ -21,6 +25,11 @@ public class MusicService extends Service {
 
     @Override public IBinder onBind(Intent i) { return null; }
 
+    // headphones pulled out or the car gone: pause, so the music does not carry on out loud
+    private final BroadcastReceiver noisy = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) { cmd("pause"); }
+    };
+
     @Override
     public void onCreate() {
         super.onCreate();
@@ -32,6 +41,9 @@ public class MusicService extends Service {
         session = Playback.session(this);   // shared with Android Auto, so it outlives this service
         Playback.onCover = this::show;
         Playback.use(this, false, true);
+        IntentFilter unplugged = new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY);
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(noisy, unplugged, RECEIVER_NOT_EXPORTED);
+        else registerReceiver(noisy, unplugged);
         show();
     }
 
@@ -42,7 +54,7 @@ public class MusicService extends Service {
         return START_NOT_STICKY;
     }
 
-    private void cmd(String c) { MainActivity.musicCommand(c); }
+    private void cmd(String c) { Page.command(this, c); }
 
     private PendingIntent act(String name, int code) {
         Intent i = new Intent(this, MusicService.class).setAction("cmd." + name);
@@ -75,6 +87,7 @@ public class MusicService extends Service {
     public void onDestroy() {
         instance = null;
         Playback.onCover = null;
+        try { unregisterReceiver(noisy); } catch (Exception ignored) { }
         Playback.use(this, false, false);
         super.onDestroy();
     }

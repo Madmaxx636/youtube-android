@@ -46,14 +46,14 @@ final class Playback {
         Context app = c.getApplicationContext();
         session = new MediaSession(app, "music");
         session.setCallback(new MediaSession.Callback() {
-            @Override public void onPlay() { MainActivity.musicCommand("play"); }
-            @Override public void onPause() { MainActivity.musicCommand("pause"); }
-            @Override public void onSkipToNext() { MainActivity.musicCommand("next"); }
-            @Override public void onSkipToPrevious() { MainActivity.musicCommand("prev"); }
-            @Override public void onSeekTo(long pos) { MainActivity.musicCommand("seek:" + (pos / 1000.0)); }
-            @Override public void onPlayFromMediaId(String id, Bundle extras) { car("play(" + JSONObject.quote(id) + ")"); }
-            @Override public void onPlayFromSearch(String query, Bundle extras) { car("search(" + JSONObject.quote(query == null ? "" : query) + ")"); }
-            @Override public void onSkipToQueueItem(long id) { car("jump(" + id + ")"); }
+            @Override public void onPlay() { Page.command(app, "play"); }
+            @Override public void onPause() { Page.command(app, "pause"); }
+            @Override public void onSkipToNext() { Page.command(app, "next"); }
+            @Override public void onSkipToPrevious() { Page.command(app, "prev"); }
+            @Override public void onSeekTo(long pos) { Page.command(app, "seek:" + (pos / 1000.0)); }
+            @Override public void onPlayFromMediaId(String id, Bundle extras) { car(app, "play(" + JSONObject.quote(id) + ")"); }
+            @Override public void onPlayFromSearch(String query, Bundle extras) { car(app, "search(" + JSONObject.quote(query == null ? "" : query) + ")"); }
+            @Override public void onSkipToQueueItem(long id) { car(app, "jump(" + id + ")"); }
         }, main);
         session.setSessionActivity(PendingIntent.getActivity(app, 0, new Intent(app, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE));
         publish();
@@ -67,9 +67,25 @@ final class Playback {
         session(c).setActive(forCar || forNotification);
     }
 
-    /** Hands a request from the car to the page; says so when the app is not open to take it. */
-    private static void car(String call) {
-        if (!MainActivity.page("window.__car && window.__car." + call)) fail("Open YouTube on your phone first");
+    /** Hands a request from the car to the page, starting the app first if it is not running. */
+    private static void car(Context app, String call) {
+        try {
+            starting();
+            Page.get(app).forCar("window.__car." + call);
+        } catch (Throwable t) {
+            AppLog.write("ERROR", "car", "could not start: " + t);
+            fail("Could not start. Open YouTube on your phone");
+        }
+    }
+
+    /** A spinner in the car while the first song is on its way. */
+    private static synchronized void starting() {
+        if (session == null || !title.isEmpty()) return;
+        session.setPlaybackState(new PlaybackState.Builder().setActions(ACTIONS).setState(PlaybackState.STATE_BUFFERING, 0, 0f).build());
+        main.postDelayed(() -> {
+            PlaybackState now = session.getController().getPlaybackState();
+            if (now != null && now.getState() == PlaybackState.STATE_BUFFERING) fail("Could not start. Open YouTube on your phone");
+        }, 45000);
     }
 
     static synchronized void update(String t, String a, String artUrl, boolean isPlaying, long posMs, long durMs) {

@@ -62,8 +62,8 @@ A release build is signed with a key read from `~/.youtube-android-keystore/keys
 ## Android Auto
 
 Music mode shows up in Android Auto: Home, Recent, Library and Downloads, the play controls, the up-next list and
-"play …" by voice. The phone's app does the playing, so **open it on the phone first** (after a restart, or after closing
-it from the recent apps).
+"play …" by voice. The phone does the playing: if the app is not running, the car starts it in the background, which
+takes a few seconds the first time.
 
 Android Auto hides apps that did not come from the Play Store until you allow them, once, on the phone:
 

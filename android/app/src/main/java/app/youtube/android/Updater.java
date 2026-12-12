@@ -1,6 +1,5 @@
 package app.youtube.android;
 
-import android.app.Activity;
 import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -31,11 +30,11 @@ final class Updater {
 
     static final String PREFIX = "https://github.com/Madmaxx636/youtube-android/releases/download/";
     private static final String ACTION = "app.youtube.android.UPDATE_RESULT";
-    private final Activity act;
+    private final Context act;
     private final Report report;
     private volatile boolean busy;
 
-    Updater(Activity a, Report r) { act = a; report = r; }
+    Updater(Context a, Report r) { act = a; report = r; }
 
     private void say(String state, String detail, int pct) {
         try { JSONObject o = new JSONObject(); o.put("state", state); if (detail != null) o.put("detail", detail); if (pct >= 0) o.put("pct", pct); report.state(o); } catch (Exception ignored) { }
@@ -45,7 +44,7 @@ final class Updater {
 
     /** Opens the system page where the user allows this app to install updates. */
     void askPermission() {
-        try { act.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + act.getPackageName()))); } catch (Exception ignored) { }
+        try { act.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + act.getPackageName())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception ignored) { }
     }
 
     void start(final String url, final String sha256) {

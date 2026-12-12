@@ -43,13 +43,13 @@ public class CarService extends MediaBrowserService {
         super.onCreate();
         instance = this;
         setSessionToken(Playback.session(this).getSessionToken());
-        Playback.use(this, true, true);
     }
 
     @Override
     public void onDestroy() {
         instance = null;
         Playback.use(this, true, false);
+        Page.carGone();
         super.onDestroy();
     }
 
@@ -57,6 +57,10 @@ public class CarService extends MediaBrowserService {
     public BrowserRoot onGetRoot(String clientPackage, int clientUid, Bundle hints) {
         if (!allowed(clientPackage, clientUid)) return null;
         if (hints != null && hints.getBoolean(BrowserRoot.EXTRA_RECENT)) return null;   // no "resume after restart" card: the page is not up then
+        if (clientUid != android.os.Process.myUid() && !"com.android.systemui".equals(clientPackage)) {
+            Page.carHere();
+            Playback.use(this, true, true);
+        }
         return new BrowserRoot(ROOT, null);
     }
 
@@ -79,10 +83,14 @@ public class CarService extends MediaBrowserService {
         result.detach();
         final String request = UUID.randomUUID().toString();
         waiting.put(request, result);
-        boolean asked = MainActivity.page("window.__car ? window.__car.browse(" + JSONObject.quote(request) + "," + JSONObject.quote(parent)
-                + ") : window.AndroidBridge.carResult(" + JSONObject.quote(request) + ", '')");
-        if (!asked) answer(request, null);
-        else main.postDelayed(() -> answer(request, null), 20000);
+        try {
+            // with the app not running this starts it, without a screen
+            Page.get(getApplicationContext()).forCar("window.__car.browse(" + JSONObject.quote(request) + "," + JSONObject.quote(parent) + ")");
+            main.postDelayed(() -> answer(request, null), 25000);
+        } catch (Throwable t) {
+            AppLog.write("ERROR", "car", "could not start: " + t);
+            answer(request, null);
+        }
     }
 
     /** The page's list for a request, as [{id, title, sub, art, folder}]; empty text when it could not say. */
@@ -109,8 +117,8 @@ public class CarService extends MediaBrowserService {
             }
         } catch (Exception e) {
             items.clear();
-            items.add(new MediaBrowser.MediaItem(new MediaDescription.Builder().setMediaId("open").setTitle("Open YouTube on your phone")
-                    .setSubtitle("Then choose this app again").build(), MediaBrowser.MediaItem.FLAG_PLAYABLE));
+            items.add(new MediaBrowser.MediaItem(new MediaDescription.Builder().setMediaId("open").setTitle("Could not load this")
+                    .setSubtitle("Open YouTube on your phone and try again").build(), MediaBrowser.MediaItem.FLAG_PLAYABLE));
         }
         result.sendResult(items);
     }
