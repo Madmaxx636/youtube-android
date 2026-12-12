@@ -1,11 +1,11 @@
 // Subscriptions, You, history, playlists, channels, notifications and Explore.
-import { h, ic, avatar, fmtDur } from '../dom.js';
+import { h, ic, avatar, fmtDur, linkify } from '../dom.js';
 import { app } from '../app.js';
 import { S, on, localHistory, ensureSubs } from '../state.js';
 import { page, push, pop } from '../nav.js';
 import { Feed, chips, videoCard, sharpImg, playlistCard, shortCard, emptyState, skeletons, meta } from '../cards.js';
 import { topBar } from './home.js';
-import { menu, toast } from '../overlay.js';
+import { menu, toast, sheet } from '../overlay.js';
 
 const api = () => window.api;
 const toItems = (vs) => vs.map((v) => ({ ...v, type: v.isShort ? 'short' : 'video' }));
@@ -107,6 +107,7 @@ export function openChannel(id) {
     function showTab(t) {
       cur = t; tabs.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.textContent === t)); content.replaceChildren();
       if (t === 'About') return about(content, c);
+      if (t === 'Posts') return posts(content, c);
       feed = new Feed(p.scroller, { load: () => chanTab(id, t), loadMore: (m) => chanMore(m, t), skeletons: 2, empty: emptyState('Nothing here yet') });
       content.appendChild(feed.el); feed.el.classList.toggle('grid2', t === 'Shorts'); feed.reset();
     }
@@ -121,6 +122,42 @@ async function chanTab(id, t, cont) {
   return { items: toItems(r.videos || []), more: r.more };
 }
 const chanMore = async (m, t) => { const r = await api().channelTab('', t, null, m); return r.playlists ? { items: r.playlists.map((x) => ({ ...x, type: 'playlist' })), more: r.more } : { items: toItems(r.videos || []), more: r.more }; };
+// The channel's Posts tab: words with pictures, a video, a playlist or a poll.
+function posts(box, ch) {
+  const list = h('div.posts'), more = h('button.pill', { hidden: true }, 'Show more posts');
+  let next = null;
+  const load = async () => {
+    more.disabled = true;
+    try {
+      const r = await api().channelTab(ch.id, 'Posts', null, next || undefined);
+      list.querySelector('.empty')?.remove();
+      for (const p of r.posts) list.appendChild(postCard(p, ch.id));
+      if (!list.childElementCount) list.appendChild(emptyState('Nothing here yet'));
+      next = r.more; more.hidden = !next;
+    } catch (e) { toast(e.message); }
+    more.disabled = false;
+  };
+  more.onclick = load;
+  list.appendChild(h('div.empty', 'Loading posts…'));
+  box.append(list, more); load();
+}
+function postCard(p, channelId) {
+  const text = h('div.post-text', linkify(p.text));
+  text.addEventListener('click', (e) => { const a = e.target.closest('a.lk'); if (a && a.dataset.url) app.openUrl(a.dataset.url); });
+  return h('article.post',
+    h('header', h('img', { src: p.avatar, alt: '' }), h('b', p.author), h('span', p.published)), text,
+    p.images.length ? h('div.post-imgs' + (p.images.length > 1 ? '.many' : ''), p.images.map((u) => h('img', { src: u, alt: '', loading: 'lazy' }))) : null,
+    p.video ? videoCard({ ...p.video, type: 'video' }) : null,
+    p.playlist ? playlistCard({ ...p.playlist, type: 'playlist' }) : null,
+    p.poll ? h('div.post-poll', p.poll.choices.map((c) => h('div', c)), h('small', p.poll.total)) : null,
+    h('footer', h('span', ic('like'), p.likes), h('button', { onclick: () => postComments(p, channelId) }, ic('comment'), p.comments || 'Comments')));
+}
+function postComments(p, channelId) {
+  const list = h('div.post-clist', h('div.empty', 'Loading comments…'));
+  sheet({ title: 'Comments', body: list, cls: 'csheet' });
+  api().postComments(p.id, channelId).then((cs) => list.replaceChildren(...(cs.length ? cs.map((c) => h('div.pc', avatar(c.avatar, c.author, 'av s'), h('div', h('b', c.author), h('small', c.published), h('p', c.text), c.likes ? h('small', ic('like'), c.likes) : null))) : [h('div.empty', 'No comments.')])))
+    .catch((e) => list.replaceChildren(h('div.empty', 'Could not load the comments: ' + e.message)));
+}
 function about(box, c) {
   api().channelTab(c.id, 'About').then((r) => { const a = r.about || {}; box.replaceChildren(h('div.about', h('h3', 'Description'), h('p.dtext', c.description || a.description || ''), h('h3', 'More info'),
     ...[['subs', a.subs], ['videos', a.videos], ['views', a.views], ['joined', a.joined], ['country', a.country]].filter((x) => x[1]).map((x) => h('p.meta.big', x[1])),

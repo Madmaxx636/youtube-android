@@ -311,6 +311,23 @@ function mapChannelNode(n) {
 // ---------- comment helpers ----------
 const commentThreads = new Map(), commentViews = new Map(), commentFeeds = new Map(), replyMore = new Map();
 const capMap = (map, n) => { while (map.size > n) map.delete(map.keys().next().value); };
+// A post on a channel's Posts tab: words, plus pictures, a video, a playlist or a poll.
+function mapPost(p) {
+  if (!p?.id) return null;
+  const a = p.attachment, largest = (t) => fixUrl([...(t || [])].sort((x, y) => (y.width || 0) - (x.width || 0))[0]?.url);
+  const post = {
+    id: p.id, author: txt(p.author?.name), avatar: fixUrl(p.author?.thumbnails?.[0]?.url), published: txt(p.published), text: txt(p.content),
+    likes: txt(p.vote_count), comments: txt(p.action_buttons?.reply_button?.text), images: [], video: null, poll: null, playlist: null,
+  };
+  if (a?.type === 'BackstageImage') post.images = [largest(a.image)];
+  else if (a?.type === 'PostMultiImage') post.images = (a.images || []).map((x) => largest(x.image));
+  else if (a?.type === 'Video') post.video = mapVideo(a);
+  else if (a?.type === 'Playlist') post.playlist = collectPlaylists([a])[0] || null;
+  else if (a?.choices) post.poll = { total: txt(a.total_votes), choices: a.choices.map((c) => txt(c.text)) };
+  post.images = post.images.filter(Boolean);
+  return post;
+}
+
 function mapComment(cm, level = 0) {
   if (!cm || !cm.comment_id) return null;
   commentViews.set(cm.comment_id, cm); capMap(commentViews, 900);
@@ -593,6 +610,11 @@ export const handlers = {
     }).filter(Boolean);
     return { comments, more: !!more && more, total: first ? txt(feed.header?.comments_count) : undefined };
   },
+  async 'yt:postComments'(postId, channelId) {
+    if (!/^[\w-]{10,60}$/.test(String(postId || '')) || !/^UC[\w-]{22}$/.test(String(channelId || ''))) throw new Error('Bad post.');
+    const feed = await (await innertube()).getPostComments(postId, channelId);
+    return (feed.contents || []).map((th) => mapComment(th.comment)).filter(Boolean);
+  },
   async 'yt:replies'(commentId, more) {
     // This comment format returns reply items directly (the library's own helper expects threads), so fetch them here.
     const th = commentThreads.get(commentId); if (!th) throw new Error('Reload the comments to see replies.');
@@ -632,7 +654,7 @@ export const handlers = {
       avatar: (imgUrl(hc?.image?.avatar) || thumb(ch.metadata?.avatar)).replace(/=s\d+-/, '=s176-'),
       banner: imgUrl(hc?.banner?.image || hc?.banner).replace(/=w\d+-/, '=w1707-'),
       description: desc || ch.metadata?.description || '',
-      tabs: [...(ch.tabs || []).filter((t) => ['Home', 'Videos', 'Shorts', 'Live', 'Playlists'].includes(t)), 'About'],
+      tabs: [...(ch.tabs || []).filter((t) => ['Home', 'Videos', 'Shorts', 'Live', 'Playlists'].includes(t)), ...(ch.tabs?.some((t) => t === 'Posts' || t === 'Community') ? ['Posts'] : []), 'About'],
     };
   },
   async 'yt:channelTab'(id, tab, sort, cont) {
@@ -643,10 +665,11 @@ export const handlers = {
     };
     const vids = (feed) => ({ videos: collectVideos(feed.videos || []) });
     const lists = (feed) => ({ playlists: collectPlaylists(feed.playlists || feed.videos || []) });
+    const posts = (feed) => ({ posts: (feed.posts || []).map(mapPost).filter(Boolean) });
     if (cont) {
       const feed = chanConts.get(cont); if (!feed) throw new Error('That list expired. Reload the tab.');
       chanConts.delete(cont);
-      return pack(await feed.getContinuation(), tab === 'Playlists' ? lists : vids);
+      return pack(await feed.getContinuation(), tab === 'Playlists' ? lists : tab === 'Posts' ? posts : vids);
     }
     const ch = await getChannel(id);
     const sorted = async (feed) => (sort && sort !== 'Latest' && Array.isArray(feed.filters) && feed.filters.includes(sort) ? feed.applyFilter(sort) : feed);
@@ -654,6 +677,7 @@ export const handlers = {
     if (tab === 'Shorts') return pack(await sorted(await ch.getShorts()), vids);
     if (tab === 'Live') return pack(await sorted(await ch.getLiveStreams()), vids);
     if (tab === 'Playlists') return pack(await ch.getPlaylists(), lists);
+    if (tab === 'Posts') return pack(await ch.getCommunity(), posts);
     if (tab === 'About') {
       const m = (await ch.getAbout()).metadata || {};
       const links = (m.links || []).map((l) => {

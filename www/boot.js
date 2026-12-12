@@ -36,7 +36,7 @@ window.__openVideo = (id) => cbs.openVideo.forEach((f) => f(id)); // called when
 const feed = (name) => (...a) => call(name, ...a).then(filterFeed);   // blocked channels and hidden videos drop out
 window.api = {
   home: feed('yt:home'), search: feed('yt:search'), suggest: (q) => call('yt:suggest', q),
-  video: feed('yt:video'), comments: (id, s, c) => call('yt:comments', id, s, c), replies: (c, m) => call('yt:replies', c, m),
+  video: feed('yt:video'), comments: (id, s, c) => call('yt:comments', id, s, c), replies: (c, m) => call('yt:replies', c, m), postComments: (p, c) => call('yt:postComments', p, c),
   commentReply: (c, t) => call('me:commentReply', c, t), commentLike: (c, o) => call('me:commentLike', c, o),
   channel: (id) => call('yt:channel', id), channelInfo: (id) => call('yt:channelInfo', id), channelTab: (id, t, s, c) => call('yt:channelTab', id, t, s, c),
   meProgress: () => call('me:progress'), stream: (id, q, force, safe, perf) => call('yt:stream', id, q, force, safe, perf), streamJs: (id, q, clients) => call('yt:stream-js', id, q, false, false, {}, clients),

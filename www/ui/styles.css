@@ -352,3 +352,15 @@ a.lk{color:var(--blue)}
 .chat-row.member{background:rgba(15,157,88,.22);border-radius:8px;padding:8px}
 .chat-row.paid b,.chat-row.sticker b,.chat-row.member b{color:var(--text);display:block}
 .chat-row span{overflow-wrap:anywhere}.chat-row .emj{width:18px;height:18px;vertical-align:-4px}
+
+/* channel posts */
+.posts{display:flex;flex-direction:column}
+.post{padding:12px 16px;border-bottom:1px solid var(--line)}
+.post header{display:flex;align-items:center;gap:8px}.post header img{width:32px;height:32px;border-radius:50%}.post header b{font:500 14px/20px var(--f)}.post header span{font:400 12px/16px var(--f);color:var(--text2)}
+.post-text{margin:8px 0;font:400 14px/20px var(--f);white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
+.post-imgs img{width:100%;border-radius:12px;display:block}
+.post-imgs.many{display:flex;gap:8px;overflow-x:auto}.post-imgs.many img{width:80%;flex:none}
+.post-poll div{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:6px;font:400 14px/18px var(--f)}.post-poll small{color:var(--text2)}
+.post footer{display:flex;gap:24px;margin-top:10px;color:var(--text2);font:400 12px/20px var(--f)}.post footer span,.post footer button{display:inline-flex;align-items:center;gap:6px;color:inherit}.post footer .ic{width:18px;height:18px}
+.posts+.pill{margin:12px 16px 24px}
+.post-clist{padding:8px 16px 24px}.pc{display:flex;gap:12px;margin-bottom:14px}.pc b{font:500 12px/16px var(--f);margin-right:8px}.pc small{color:var(--text2);display:inline-flex;gap:4px;align-items:center}.pc p{font:400 14px/20px var(--f);white-space:pre-wrap;margin:2px 0}.pc small .ic{width:14px;height:14px}
