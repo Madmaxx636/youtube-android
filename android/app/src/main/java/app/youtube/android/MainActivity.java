@@ -300,6 +300,16 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) { }
     }
 
+    private static final int VOICE_REQUEST = 41;
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != VOICE_REQUEST || result != RESULT_OK || data == null || web == null) return;
+        java.util.ArrayList<String> heard = data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);
+        if (heard != null && !heard.isEmpty()) web.evaluateJavascript("window.__voice && window.__voice(" + JSONObject.quote(heard.get(0)) + ")", null);
+    }
+
     @Override
     public void onBackPressed() {
         if (customView != null) { web.getWebChromeClient().onHideCustomView(); return; }
@@ -423,6 +433,18 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void openExternal(final String url) { runOnUiThread(() -> MainActivity.this.openExternal(url)); }
+
+        /** Speech to text with the phone's own recogniser; the words come back as window.__voice("..."). */
+        @JavascriptInterface
+        public void voiceSearch() {
+            runOnUiThread(() -> {
+                Intent i = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                i.putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Search YouTube");
+                try { startActivityForResult(i, VOICE_REQUEST); }
+                catch (android.content.ActivityNotFoundException e) { web.evaluateJavascript("window.__voice && window.__voice(null)", null); }
+            });
+        }
 
         @JavascriptInterface
         public void finish() { runOnUiThread(MainActivity.this::finish); }

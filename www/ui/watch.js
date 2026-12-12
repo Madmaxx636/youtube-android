@@ -235,9 +235,14 @@ async function settingsMenu() {
     { icon: 'tune', label: 'Quality', sub: q === 'auto' ? 'Auto (highest)' : q + 'p', onclick: qualityMenu },
     { icon: 'cc', label: 'Captions', sub: cap, onclick: captionsMenu },
     { icon: 'speed', label: 'Playback speed', sub: (E.state.speed === 1 ? 'Normal' : E.state.speed + '×'), onclick: speedMenu },
+    { icon: 'volume', label: 'Volume boost', sub: +setting('volumeBoost') ? '+' + setting('volumeBoost') + ' dB' : 'Off', onclick: boostMenu },
     { icon: 'repeat', label: 'Loop video', sub: video.loop ? 'On' : 'Off', onclick: () => { video.loop = !video.loop; toast('Loop ' + (video.loop ? 'on' : 'off')); } },
     { icon: 'settings', label: 'Additional settings', onclick: () => app.openSettings && app.openSettings() },
   ], { cls: 'psheet' });
+}
+async function boostMenu() {
+  const v = await pick({ title: 'Volume boost', value: +setting('volumeBoost') || 0, options: [[0, 'Off'], [3, '+3 dB'], [6, '+6 dB'], [9, '+9 dB'], [12, '+12 dB']] });
+  if (v !== null) E.setBoost(v);
 }
 async function qualityMenu() {
   const v = await pick({ title: 'Quality for this video', value: qualityNow(), options: [['auto', 'Highest available (can stutter on phones)'], ['2160', '2160p (4K: heavy for a phone)'], ['1440', '1440p'], ['1080', '1080p'], ['720', '720p'], ['480', '480p'], ['360', '360p'], ['240', '240p'], ['144', '144p']] });
@@ -350,9 +355,34 @@ function openDescription() {
     h('div.d-ch', avatar(info.channelThumb, info.channel, 'av', info.channelId), h('div', h('b', info.channel), h('span', info.subs || ''))),
     h('div.d-stats', h('div', h('b', num(info.likes) || '—'), h('span', 'Likes')), h('div', h('b', info.views ? fmtCount(+info.views) : '—'), h('span', 'Views')), h('div', h('b', info.relative || info.published || '—'), h('span', ''))),
     info.chapters && info.chapters.length ? h('div.d-chap', h('h3', 'Chapters'), info.chapters.map((c) => h('button.chap', { onclick: () => { video.currentTime = c.t; s.close(); } }, h('b', fmtDur(c.t)), h('span', c.title)))) : null,
+    (info.captionTracks || []).length ? h('button.pill.d-tr', { onclick: () => { s.close(); setTimeout(openTranscript, 60); } }, ic('cc'), 'Show transcript') : null,
     h('div.d-text', linkify(info.description || 'No description.')));
   body.addEventListener('click', linkClick);
   const s = sheet({ title: 'Description', body, full: true });
+}
+// The transcript: the captions as a list. The current line is marked, and a tap jumps to it.
+function openTranscript(key) {
+  const tracks = (info && info.captionTracks) || []; if (!tracks.length || !cur) return;
+  const want = setting('subLang') || 'en', id = cur.id;
+  const track = tracks.find((t) => t.lang + (t.auto ? '|a' : '') === key) || tracks.find((t) => t.lang.startsWith(want) && !t.auto) || tracks.find((t) => t.lang.startsWith(want)) || tracks[0];
+  const list = h('div.tr-list', h('div.tr-note', 'Loading…'));
+  const lang = tracks.length > 1 ? h('button.chip', { onclick: async () => { const v = await pick({ title: 'Transcript language', value: track.lang + (track.auto ? '|a' : ''), options: tracks.map((t) => [t.lang + (t.auto ? '|a' : ''), t.name]) }); if (v) { s.close(); setTimeout(() => openTranscript(v), 60); } } }, track.name) : null;
+  let cues = [], rows = [], at = -1;
+  const follow = () => {
+    if (!cur || cur.id !== id) return;
+    let i = -1; while (i + 1 < cues.length && cues[i + 1].a <= video.currentTime + 0.2) i++;
+    if (i === at) return;
+    rows[at]?.classList.remove('on'); at = i; rows[i]?.classList.add('on'); rows[i]?.scrollIntoView({ block: 'center' });
+  };
+  const s = sheet({ title: 'Transcript', body: h('div', lang && h('div.tr-lang', lang), list), cls: 'csheet', onClose: () => video.removeEventListener('timeupdate', follow) });
+  window.api.subsGet(id, track.lang, !!track.auto).then((vtt) => {
+    // automatic captions roll: a line shown again under the next one is listed only once
+    let prev = []; cues = [];
+    for (const c of E.parseVtt(vtt)) { const lines = c.t.split('\n').map((l) => l.trim()).filter(Boolean), fresh = lines.filter((l) => !prev.includes(l)); prev = lines; if (fresh.length) cues.push({ a: c.a, t: fresh.join(' ') }); }
+    rows = cues.map((c) => h('button.tr-row', { onclick: () => { video.currentTime = c.a; video.play().catch(() => {}); } }, h('b', fmtDur(Math.floor(c.a))), h('span', c.t)));
+    list.replaceChildren(...(rows.length ? rows : [h('div.tr-note', 'The transcript is empty.')]));
+    video.addEventListener('timeupdate', follow); follow();
+  }, (e) => list.replaceChildren(h('div.tr-note', 'Could not load the transcript: ' + e.message)));
 }
 function linkClick(e) {
   const a = e.target.closest('a.lk'); if (!a) return;

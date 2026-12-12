@@ -32,17 +32,31 @@ function draw(from) {
         railBtn('comment', 'Comments', () => app.openComments && app.openComments(s.id)),
         railBtn('share', 'Share', () => { try { window.AndroidBridge.share('https://youtube.com/shorts/' + s.id); } catch {} }),
         railBtn('more', '', () => app.videoMenu(s))),
-      h('div.sinfo', h('div.sch2', s.channelThumb ? avatar(s.channelThumb, s.channel, 'av s') : null, h('b', s.channel ? (s.channel.startsWith('@') ? s.channel : '@' + s.channel.replace(/\s+/g, '')) : ''), s.channelId ? h('button.pill.sub', 'Subscribe') : null), h('p', s.title)),
+      info(s),
       h('div.sbar', h('i')));
-    const sub = el.querySelector('.pill.sub'); if (sub) app.bindSubscribe(sub, s.channelId);
+    bind(el, s);
     el.addEventListener('click', (e) => { if (e.target.closest('.srail,.sinfo')) return; if (E.video.paused) E.video.play(); else E.video.pause(); el.classList.toggle('paused', E.video.paused); });
     list.appendChild(el); io.observe(el);
   }
+}
+// The channel and title over the video.
+const info = (s) => h('div.sinfo', h('div.sch2', s.channelThumb ? avatar(s.channelThumb, s.channel, 'av s') : null, h('b', s.channel ? (s.channel.startsWith('@') ? s.channel : '@' + s.channel.replace(/\s+/g, '')) : ''), s.channelId ? h('button.pill.sub', 'Subscribe') : null), h('p', s.title));
+const bind = (el, s) => { const sub = el.querySelector('.pill.sub'); if (sub) app.bindSubscribe(sub, s.channelId); };
+// A Short that came as a bare link learns the rest (channel picture, Subscribe) when you reach it.
+async function fill(el, s) {
+  if (s.channelId || s.filling) return; s.filling = true;
+  try {
+    const d = await api().video(s.id);
+    Object.assign(s, { title: d.title || s.title, channel: d.channel || s.channel, channelId: d.channelId || '', channelThumb: d.channelThumb || '' });
+    el.querySelector('.sinfo')?.replaceWith(info(s)); bind(el, s);
+  } catch {}
+  s.filling = false;
 }
 const railBtn = (icon, label, fn) => { const b = h('button.rb', { onclick: (e) => { e.stopPropagation(); fn(b); } }, ic(icon), label && h('span', label)); return b; };
 function activate(i, force) {
   if (active === i && !force) return; active = i;
   const s = items[i], el = list.children[i]; if (!s || !el) return;
+  fill(el, s);
   const v = E.video; v.pause(); el.querySelector('.vslot').appendChild(v); v.loop = true; v.muted = false; v.classList.add('sv');
   E.open(s.id); E.load(s.id, { quality: '720' });
   for (const nx of [items[i + 1], items[i + 2]]) if (nx) E.prefetchStream(nx.id, '720');   // the next ones are looked up while this one plays

@@ -5,7 +5,7 @@ export const DEFAULTS = {
   theme: 'auto',
   quality: '1080', fps: '0', codec: 'auto', maxBitrate: true, audioLang: 'original', audioCodec: 'auto', maxVideoBitrate: '0', maxAudioBitrate: '0',
   dataSaver: false, dataSaverRes: '480', powerSaver: false, powerRes: '720', prefetchNext: true,
-  autoplayMode: 'endless', resume: true, syncHistory: true, pauseHistory: false, watchedAt: '50', rememberSpeed: true, speed: 1,
+  autoplayMode: 'endless', resume: true, syncHistory: true, pauseHistory: false, watchedAt: '50', rememberSpeed: true, speed: 1, volumeBoost: 0,
   sponsorblock: true, sbc_sponsor: true, sbc_selfpromo: true, sbc_interaction: true, sbc_intro: true, sbc_outro: true, sbc_preview: false, sbc_music_offtopic: false, sbc_filler: false,
   subDefaultOn: false, subLang: 'en', subAllowAuto: true, subSize: 100,
   signinFallback: true, musicMode: false, layout: {}, autoUpdate: true, dearrow: false, showDislikes: true, rememberPerChannel: true, hideShorts: false, searchHistory: true, pip: true, endScreen: true, touchMode: 'on',

@@ -365,3 +365,12 @@ a.lk{color:var(--blue)}
 .posts+.pill{margin:12px 16px 24px}
 .post-clist{padding:8px 16px 24px}.pc{display:flex;gap:12px;margin-bottom:14px}.pc b{font:500 12px/16px var(--f);margin-right:8px}.pc small{color:var(--text2);display:inline-flex;gap:4px;align-items:center}.pc p{font:400 14px/20px var(--f);white-space:pre-wrap;margin:2px 0}.pc small .ic{width:14px;height:14px}
 .newpl{margin:12px 16px;display:inline-flex;align-items:center;gap:8px}.newpl .ic{width:20px;height:20px}
+/* search filters */
+.filters{padding:0 16px 16px}.f-group h3{margin:14px 0 8px;font-size:13px;color:var(--text2)}
+.f-opts{display:flex;flex-wrap:wrap;gap:8px}.f-apply{display:flex;width:100%;margin-top:20px}
+/* transcript */
+.d-tr{margin:4px 0 12px}.d-tr .ic{width:20px;height:20px}
+.tr-lang{padding:0 16px 8px}
+.tr-row{display:flex;gap:14px;width:100%;padding:9px 16px;text-align:left;align-items:flex-start;font:400 14px/20px var(--f)}
+.tr-row b{flex:none;min-width:44px;color:#3ea6ff;font-weight:500}.tr-row.on{background:var(--chip)}
+.tr-note{padding:24px 16px;color:var(--text2)}

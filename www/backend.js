@@ -235,7 +235,7 @@ function mapVideo(v) {
 
 function collectVideos(nodes, out = []) {
   for (const n of nodes || []) {
-    if (['Video', 'CompactVideo', 'GridVideo', 'PlaylistVideo', 'ReelItem', 'ShortsLockupView'].includes(n.type)) {
+    if (['Video', 'Movie', 'CompactVideo', 'GridVideo', 'PlaylistVideo', 'ReelItem', 'ShortsLockupView'].includes(n.type)) {
       const m = mapVideo(n);
       if (m) out.push(m);
     } else if (n.type === 'LockupView' && n.content_type === 'VIDEO') {
@@ -936,7 +936,7 @@ function mapNodes(nodes, out = [], depth = 0, seen = new WeakSet()) {
     if (!n || typeof n !== 'object' || seen.has(n)) continue;
     seen.add(n);
     const t = n.type;
-    if (['Video', 'CompactVideo', 'GridVideo', 'PlaylistVideo', 'ReelItem', 'ShortsLockupView'].includes(t) || (t === 'LockupView' && n.content_type === 'VIDEO')) {
+    if (['Video', 'Movie', 'CompactVideo', 'GridVideo', 'PlaylistVideo', 'ReelItem', 'ShortsLockupView'].includes(t) || (t === 'LockupView' && n.content_type === 'VIDEO')) {
       for (const m of collectVideos([n])) out.push({ ...m, type: m.isShort ? 'short' : 'video' });
     } else if (t === 'ReelShelf' || ((t === 'RichShelf' || t === 'Shelf') && /shorts/i.test(txt(n.title)))) {
       const items = collectVideos(n.items || n.contents || n.content?.contents || []).map((v) => ({ ...v, isShort: true, type: 'short' }));
@@ -1019,7 +1019,18 @@ handlers['yt:chatRead'] = async (token) => {
   return { items: st.queue.splice(0), ended: st.ended };
 };
 handlers['yt:chatClose'] = async (token) => { chats.get(token)?.chat.stop(); chats.delete(token); return true; };
-handlers['m:search'] = async (q, filter) => searchPage(await (await innertube()).search(String(q), SEARCH_FILTERS[filter] || {}));
+// A chip's name, or the choices from the filter sheet. Anything youtubei.js does not know is dropped (it would be ignored silently).
+const FILTER_VALUES = { type: ['video', 'shorts', 'channel', 'playlist', 'movie'], upload_date: ['today', 'week', 'month', 'year'], duration: ['under_three_mins', 'three_to_twenty_mins', 'over_twenty_mins'], features: ['live', '4k', 'hd', 'subtitles'], prioritize: ['popularity'] };
+function searchFilters(f) {
+  if (!f || typeof f !== 'object') return SEARCH_FILTERS[f] || {};
+  const out = {};
+  for (const [k, ok] of Object.entries(FILTER_VALUES)) {
+    if (!ok.includes(f[k])) continue;
+    out[k] = k === 'features' ? [f[k]] : f[k];
+  }
+  return out;
+}
+handlers['m:search'] = async (q, filter) => searchPage(await (await innertube()).search(String(q), searchFilters(filter)));
 handlers['m:more'] = async (token) => { const next = pagers.get(token); if (!next) throw new Error('That list expired. Pull down to refresh.'); pagers.delete(token); return next(); };
 // Shorts: a first short to start from (given, or found by searching), then YouTube's own "what comes next" list for it.
 // youtubei.js silently ignores a filter value it does not know ("short" used to let hour-long videos in).
@@ -1035,10 +1046,26 @@ handlers['m:shorts'] = async (seed) => {
   }
   const seen = new Set();
   const info = await i.getShortsVideoInfo(first);
-  const mapEntries = (arr) => dedupe(mapNodes(arr).map((v) => ({ ...v, type: 'short', isShort: true })), seen);
+  // Most "what comes next" entries are only a link to a Short, sometimes with its details attached.
+  const reelEntry = (e) => {
+    const pl = e?.payload; if (!pl?.videoId) return null;
+    const d = pl.unserializedPrefetchData?.playerResponse?.videoDetails || {};
+    return { id: pl.videoId, title: d.title || '', channel: d.author || '', channelId: d.channelId || '', views: '', published: '', duration: '', thumb: fixUrl(pl.thumbnail?.thumbnails?.slice(-1)[0]?.url) || `https://i.ytimg.com/vi/${pl.videoId}/hqdefault.jpg` };
+  };
+  const mapEntries = (arr) => dedupe([...(arr || [])].flatMap((e) => { const r = reelEntry(e); return r ? [r] : mapNodes([e]); }).map((v) => ({ ...v, type: 'short', isShort: true })), seen);
   const items = mapEntries(info.watch_next_feed || []);
   if (!items.some((x) => x.id === first)) items.unshift({ type: 'short', id: first, title: info.basic_info?.title || '', channel: info.basic_info?.author || '', channelId: info.basic_info?.channel_id || '', thumb: `https://i.ytimg.com/vi/${first}/hqdefault.jpg` });
   let given = (info.watch_next_feed || []).length;
+  // Bare entries get their title and channel name from YouTube's public embed information (this works even when video details are refused).
+  const named = (list) => Promise.all(list.map(async (x) => {
+    if (x.title) return x;
+    try {
+      const r = await nativeFetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + x.id));
+      if (r.ok) { const d = await r.json(); x.title = d.title || ''; x.channel = x.channel || d.author_name || ''; }
+    } catch {}
+    return x;
+  }));
+  await named(items);
   // YouTube's own "what comes next" list is sometimes empty: then the feed is built from Shorts search results instead.
   if (items.length < 4) {
     try {
@@ -1057,7 +1084,7 @@ handlers['m:shorts'] = async (seed) => {
   }
   const pager = () => newPager(async () => {
     await info.getWatchNextContinuation();
-    const all = info.watch_next_feed || []; const fresh = mapEntries(all.slice(given)); given = all.length;
+    const all = info.watch_next_feed || []; const fresh = await named(mapEntries(all.slice(given))); given = all.length;
     return { items: fresh, more: fresh.length ? pager() : null };
   });
   return { items, more: pager() };

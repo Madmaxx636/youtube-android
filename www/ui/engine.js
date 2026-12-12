@@ -1,15 +1,36 @@
 // Playback: one <video> for the picture and a hidden <audio> that follows it (the two arrive as separate streams),
 // reconnecting, SponsorBlock, captions and reporting to the YouTube history.
-import { S, setting, progress, emit } from './state.js';
+import { S, setting, setSetting as setSettingNow, progress, emit } from './state.js';
 
 export const video = Object.assign(document.createElement('video'), { playsInline: true, preload: 'auto' });
 video.setAttribute('playsinline', ''); video.setAttribute('webkit-playsinline', '');
 const api = () => window.api;
 const log = (...a) => { try { console.log('[t]', ...a); } catch {} };
 
-function newAudio() {
+// ---------- volume boost ----------
+// Extra gain with a limiter behind it. Only the separate sound stream goes through this: Web Audio is silent for sources
+// it may not read, so an element is wired in only when its address is one the app's own proxy serves.
+let actx = null, boostGain = null, boostOff = false;   // boostOff: it failed once, so plain sound until the app restarts
+const boostDb = () => (boostOff ? 0 : Math.max(0, Math.min(12, +setting('volumeBoost') || 0)));
+const boostable = (src) => /^https:\/\/[^/]+\.googlevideo\.com\/videoplayback/.test(src || '') || /^https:\/\/appassets\.androidplatform\.net\//.test(src || '');
+function wire(a) {
+  try {
+    if (!actx) {
+      actx = new AudioContext();
+      boostGain = actx.createGain();
+      const limit = actx.createDynamicsCompressor();
+      limit.threshold.value = -2; limit.knee.value = 0; limit.ratio.value = 20; limit.attack.value = 0.002; limit.release.value = 0.1;
+      boostGain.connect(limit); limit.connect(actx.destination);
+      actx.onstatechange = () => { if (actx.state !== 'running' && !video.paused) actx.resume().catch(() => {}); };
+    }
+    a.node = actx.createMediaElementSource(a); a.node.connect(boostGain);
+    boostGain.gain.value = Math.pow(10, boostDb() / 20);
+  } catch (e) { boostOff = true; log('volume boost unavailable', e.message); }
+}
+function newAudio(src) {
   const a = new Audio(); a.preload = 'auto';
-  a.addEventListener('error', () => { if (a === audio && audioActive && audioUrl) audioFailed('error'); });
+  if (boostDb() && boostable(src)) { a.crossOrigin = 'anonymous'; wire(a); }
+  a.addEventListener('error', () => { if (a === audio && audioActive && audioUrl) { if (a.node) boostOff = true; audioFailed('error'); } });
   return a;
 }
 let audio = newAudio(), audioUrl = '', audioActive = false, audioGo = false, audioArm = null, loadSeq = 0, lastHardSeek = 0;
@@ -31,7 +52,8 @@ function reconnect(why) {
   return true;
 }
 function swapAudio(src, t) {
-  const old = audio, a = newAudio(); a.src = src; audioUrl = src;
+  const old = audio, a = newAudio(src); a.src = src; audioUrl = src;
+  try { old.node?.disconnect(); } catch {}
   if (t > 0.5) { try { a.currentTime = t; } catch {} }
   audio = a; audioActive = true;
   try { old.pause(); old.removeAttribute('src'); old.load(); } catch {}
@@ -94,6 +116,10 @@ const ready = (el) => (el.readyState >= 3 ? Promise.resolve() : new Promise((r) 
 // Starts playing a set of addresses (at `t` seconds); `play` says whether it should run once ready.
 async function apply(s, t, play, my) {
   reset();
+  // the sound element is replaced when the boost has to be wired in (or taken out)
+  const split = !!(s.video && s.audio);
+  if (audio.node || (split && boostDb() && boostable(s.audio))) { try { audio.node?.disconnect(); } catch {} audio = newAudio(split ? s.audio : ''); }
+  if (audio.node) actx.resume().catch(() => {});
   video.src = s.video || s.audio;
   if (s.video && s.audio) { audio.src = s.audio; audioUrl = s.audio; audioActive = true; }
   if (t > 0.5) { try { video.currentTime = t; if (audioActive) audio.currentTime = t; } catch {} }
@@ -120,6 +146,12 @@ export function prefetchStream(id, quality) {
   const q = quality || String(setting('quality')); try { api().prefetchStream(id, q === '0' ? 'auto' : q, { data: false, power: false }).catch(() => {}); } catch {}
 }
 export function open(id) { clearTimeout(reconnects.timer); reconnects.skip = []; state.noHistory = false; state.id = id; state.segments = []; state.cues = []; histSent = null; lastSave = 0; reconnects.n = 0; }
+// Changing the boost takes effect on what is playing.
+export function setBoost(db) {
+  boostOff = false; setSettingNow('volumeBoost', db);
+  if (audio.node && boostGain) { boostGain.gain.value = Math.pow(10, boostDb() / 20); actx.resume().catch(() => {}); return; }
+  if (boostDb() && state.id) load(state.id, { quality: state.quality, start: video.currentTime || 0 }).catch(() => {});
+}
 export function setSpeed(s) { state.speed = s; video.playbackRate = s; if (setting('rememberSpeed')) import('./state.js').then((m) => m.setSetting('speed', s)); }
 video.addEventListener('error', () => { if (state.id && video.currentSrc) { log('video error', video.error && video.error.code); reconnect('video error'); } });
 
@@ -142,7 +174,7 @@ video.addEventListener('timeupdate', () => {
 });
 
 // ---------- captions ----------
-function parseVtt(text) {
+export function parseVtt(text) {
   const cues = [];
   for (const block of text.replace(/\r/g, '').split(/\n\n+/)) {
     const lines = block.split('\n'); const i = lines.findIndex((l) => l.includes('-->')); if (i < 0) continue;
