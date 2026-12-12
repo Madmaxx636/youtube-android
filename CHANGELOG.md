@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: the "Under 4 minutes" search filter did not filter anything. It now works, and is called "Under 3 minutes" to match the length YouTube offers.
+- Fixed: Shorts could play long videos, some of them hours long, when YouTube sent no list of its own and the app built the feed from a search.
+
 ## 0.7.0
 
 Features adapted from how SmartTube does them:

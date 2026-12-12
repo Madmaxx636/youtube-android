@@ -927,7 +927,7 @@ function groupShorts(items) {
   flush(); return out;
 }
 const dedupe = (items, seen) => items.filter((x) => { const k = x.type === 'shorts' ? 's:' + (x.items[0]?.id || Math.random()) : x.type + ':' + (x.id || ''); if (seen.has(k)) return false; seen.add(k); return true; });
-const SEARCH_FILTERS = { video: { type: 'video' }, channel: { type: 'channel' }, playlist: { type: 'playlist' }, live: { features: ['live'] }, today: { upload_date: 'today' }, short: { duration: 'short' } };
+const SEARCH_FILTERS = { video: { type: 'video' }, channel: { type: 'channel' }, playlist: { type: 'playlist' }, live: { features: ['live'] }, today: { upload_date: 'today' }, short: { duration: 'under_three_mins' } };
 function searchPage(res, seen = new Set()) {
   const items = groupShorts(dedupe(mapNodes(res.results || []), seen));
   let more = null;
@@ -960,12 +960,14 @@ handlers['m:home'] = async (chip, seeds) => {
 handlers['m:search'] = async (q, filter) => searchPage(await (await innertube()).search(String(q), SEARCH_FILTERS[filter] || {}));
 handlers['m:more'] = async (token) => { const next = pagers.get(token); if (!next) throw new Error('That list expired. Pull down to refresh.'); pagers.delete(token); return next(); };
 // Shorts: a first short to start from (given, or found by searching), then YouTube's own "what comes next" list for it.
+// youtubei.js silently ignores a filter value it does not know ("short" used to let hour-long videos in).
+const SHORTS_SEARCH = { type: 'video', duration: 'under_three_mins' };
 handlers['m:shorts'] = async (seed) => {
   const i = await innertube();
   let first = seed, srch = null;
   const shortsOf = (res) => mapNodes(res || []).flatMap((x) => (x.type === 'shorts' ? x.items : [x])).filter((x) => x.id && (x.type === 'video' || x.type === 'short')).map((v) => ({ ...v, type: 'short', isShort: true }));
   if (!first) {
-    srch = await i.search('shorts', { type: 'video', duration: 'short' });
+    srch = await i.search('shorts', SHORTS_SEARCH);
     first = shortsOf(srch.results)[0]?.id;
     if (!first) throw new Error('No Shorts found.');
   }
@@ -978,7 +980,7 @@ handlers['m:shorts'] = async (seed) => {
   // YouTube's own "what comes next" list is sometimes empty: then the feed is built from Shorts search results instead.
   if (items.length < 4) {
     try {
-      srch = srch || await i.search('shorts', { type: 'video', duration: 'short' });
+      srch = srch || await i.search('shorts', SHORTS_SEARCH);
       items.push(...dedupe(shortsOf(srch.results), seen));
       let cur = srch;
       const spager = () => newPager(async () => {

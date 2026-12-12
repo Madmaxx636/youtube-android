@@ -5,7 +5,7 @@ import { page, push, pop } from '../nav.js';
 import { Feed, chips } from '../cards.js';
 import { menu } from '../overlay.js';
 
-const FILTERS = [['All', ''], ['Videos', 'video'], ['Channels', 'channel'], ['Playlists', 'playlist'], ['Live', 'live'], ['Today', 'today'], ['Under 4 minutes', 'short']];
+const FILTERS = [['All', ''], ['Videos', 'video'], ['Channels', 'channel'], ['Playlists', 'playlist'], ['Live', 'live'], ['Today', 'today'], ['Under 3 minutes', 'short']];
 
 // The search page: a text box with the recent searches and suggestions under it.
 export function openSearch(initial = '') {
