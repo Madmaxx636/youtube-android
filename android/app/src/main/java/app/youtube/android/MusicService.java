@@ -7,17 +7,9 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
-import android.media.MediaMetadata;
 import android.media.session.MediaSession;
-import android.media.session.PlaybackState;
 import android.os.Build;
 import android.os.IBinder;
-
-import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
 
 /** Keeps music playing with the screen off and shows the lock screen / notification controls. The page does the actual playing. */
 public class MusicService extends Service {
@@ -26,10 +18,6 @@ public class MusicService extends Service {
     static MusicService instance;
 
     private MediaSession session;
-    private String title = "", artist = "", art = "";
-    private boolean playing;
-    private Bitmap cover;
-    private volatile int artSeq;
 
     @Override public IBinder onBind(Intent i) { return null; }
 
@@ -41,15 +29,9 @@ public class MusicService extends Service {
         NotificationChannel ch = new NotificationChannel(CHANNEL, "Music playback", NotificationManager.IMPORTANCE_LOW);
         ch.setShowBadge(false);
         nm.createNotificationChannel(ch);
-        session = new MediaSession(this, "music");
-        session.setCallback(new MediaSession.Callback() {
-            @Override public void onPlay() { cmd("play"); }
-            @Override public void onPause() { cmd("pause"); }
-            @Override public void onSkipToNext() { cmd("next"); }
-            @Override public void onSkipToPrevious() { cmd("prev"); }
-            @Override public void onSeekTo(long pos) { cmd("seek:" + (pos / 1000.0)); }
-        });
-        session.setActive(true);
+        session = Playback.session(this);   // shared with Android Auto, so it outlives this service
+        Playback.onCover = this::show;
+        Playback.use(this, false, true);
         show();
     }
 
@@ -67,45 +49,15 @@ public class MusicService extends Service {
         return PendingIntent.getService(this, code, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
-    void update(String t, String a, String artUrl, boolean isPlaying, long posMs, long durMs) {
-        boolean newArt = artUrl != null && !artUrl.equals(art);
-        title = t; artist = a; playing = isPlaying;
-        if (newArt) { art = artUrl; cover = null; fetchArt(artUrl); }
-        session.setMetadata(new MediaMetadata.Builder()
-                .putString(MediaMetadata.METADATA_KEY_TITLE, t).putString(MediaMetadata.METADATA_KEY_ARTIST, a)
-                .putLong(MediaMetadata.METADATA_KEY_DURATION, durMs).putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, cover).build());
-        session.setPlaybackState(new PlaybackState.Builder()
-                .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_SEEK_TO)
-                .setState(isPlaying ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED, posMs, isPlaying ? 1f : 0f).build());
-        show();
-    }
-
-    private void fetchArt(final String url) {
-        final int my = ++artSeq;
-        new Thread(() -> {
-            try {
-                HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
-                c.setConnectTimeout(8000); c.setReadTimeout(8000);
-                try (InputStream in = c.getInputStream()) {
-                    Bitmap b = BitmapFactory.decodeStream(in);
-                    if (b != null && my == artSeq) { cover = b; new android.os.Handler(getMainLooper()).post(() -> { if (instance == this_()) { session.setMetadata(new MediaMetadata.Builder()
-                            .putString(MediaMetadata.METADATA_KEY_TITLE, title).putString(MediaMetadata.METADATA_KEY_ARTIST, artist).putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, b).build()); show(); } }); }
-                }
-            } catch (Throwable ignored) { }
-        }).start();
-    }
-
-    private MusicService this_() { return this; }
-
-    private void show() {
+    void show() {
         Notification.Builder b = new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_media_play)
-                .setContentTitle(title.isEmpty() ? "Music" : title).setContentText(artist)
-                .setLargeIcon(cover).setOngoing(true).setShowWhen(false)
+                .setContentTitle(Playback.title.isEmpty() ? "Music" : Playback.title).setContentText(Playback.artist)
+                .setLargeIcon(Playback.cover).setOngoing(true).setShowWhen(false)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setContentIntent(PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE))
                 .addAction(new Notification.Action.Builder(android.R.drawable.ic_media_previous, "Previous", act("prev", 1)).build())
-                .addAction(new Notification.Action.Builder(playing ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play, playing ? "Pause" : "Play", act(playing ? "pause" : "play", 2)).build())
+                .addAction(new Notification.Action.Builder(Playback.playing ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play, Playback.playing ? "Pause" : "Play", act(Playback.playing ? "pause" : "play", 2)).build())
                 .addAction(new Notification.Action.Builder(android.R.drawable.ic_media_next, "Next", act("next", 3)).build())
                 .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0, 1, 2));
         Notification n = b.build();
@@ -122,7 +74,8 @@ public class MusicService extends Service {
     @Override
     public void onDestroy() {
         instance = null;
-        try { session.setActive(false); session.release(); } catch (Throwable ignored) { }
+        Playback.onCover = null;
+        Playback.use(this, false, false);
         super.onDestroy();
     }
 }

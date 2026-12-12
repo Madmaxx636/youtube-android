@@ -59,6 +59,18 @@ cd android
 
 A release build is signed with a key read from `~/.youtube-android-keystore/keystore.properties` (never committed).
 
+## Android Auto
+
+Music mode shows up in Android Auto: Home, Recent, Library and Downloads, the play controls, the up-next list and
+"play …" by voice. The phone's app does the playing, so **open it on the phone first** (after a restart, or after closing
+it from the recent apps).
+
+Android Auto hides apps that did not come from the Play Store until you allow them, once, on the phone:
+
+1. Open Android Auto's settings (in the phone's Settings, search for "Android Auto").
+2. Scroll to Version and tap it until it says developer mode is on.
+3. In the menu at the top right, open Developer settings and turn on **Unknown sources**.
+
 ## Not in this version yet
 
 Cast, writing in live chat, and a release signing key (APKs are signed with the debug key, so each one installs over the last).

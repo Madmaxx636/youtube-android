@@ -6,6 +6,7 @@ import { h, ic, fmtDur, ls, debounce } from './dom.js';
 import { S, setSetting, barColors, on } from './state.js';
 import { sheet, menu, toast, closeTop, dialog, confirmDialog } from './overlay.js';
 import * as E from './engine.js';
+import { initCar } from './car.js';
 import { app } from './app.js';
 
 const api = () => window.api;
@@ -605,11 +606,12 @@ function notify() {   // the notification and lock screen: tell the phone what i
       if (!window.AndroidBridge || !AndroidBridge.musicNotif || !M.on || !M.now) return;
       const t = M.now, v = E.video;
       AndroidBridge.musicNotif(t.title || '', t.artist || t.sub || '', t.thumb || '', !v.paused, v.currentTime || 0, isFinite(v.duration) ? v.duration : 0);
+      if (car) car.queue();
     } catch {}
   }, 150);
 }
 window.__mediaCmd = (c) => {
-  if (!M.on || !M.now) return;
+  if (!M.on || !M.now) { if (c === 'play' && car) car.resume(); return; }
   if (c === 'play') E.video.play().catch(() => {});
   else if (c === 'pause') E.video.pause();
   else if (c === 'next') next(false);
@@ -717,7 +719,8 @@ function tick() {
 }
 // The queue, as in the app: "Playing from", a Save button (makes a playlist of the queue), and the songs with handles to drag them into another order.
 let queueRef = null;
-function refreshQueue() { if (queueRef) queueRef(); }
+function refreshQueue() { if (queueRef) queueRef(); if (M.on && car) car.queue(); }
+let car = null;   // Android Auto's side of the player
 function queueSheet() {
   if (!M.now) return;
   const list = h('div.mlist.mq'), head = h('div.mqhead');
@@ -802,6 +805,13 @@ export function init() {
   on('player:error', () => { if (M.on) { toast('Could not play this song'); setTimeout(() => next(true), 1200); } });
   try { api().onDl && api().onDl(onDownloadState); } catch {}
   if (S.settings.musicMode) enter();
+  car = initCar({
+    enter, playList,
+    now: () => M.now, queue: () => M.queue, index: () => M.idx,
+    jump: (n) => { if (M.on && M.queue[n]) { M.idx = n; startTrack(); } },
+    downloads: () => { loadDownloads(); return [...DL.items.values()].map((x) => ({ ...x, kind: 'song' })); },
+    play: () => E.video.play().catch(() => {}),
+  });
 }
 // (used by links from the rest of the app and by the test rig)
 export function openItem(it) { if (!M.on) enter(); open(it); }

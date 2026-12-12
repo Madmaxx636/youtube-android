@@ -222,9 +222,14 @@ public class MainActivity extends Activity {
 
     private static volatile MainActivity current;
     /** A button on the notification or lock screen: tell the page. */
-    static void musicCommand(String c) {
+    static void musicCommand(String c) { page("window.__mediaCmd && window.__mediaCmd('" + c.replace("'", "") + "')"); }
+
+    /** Runs a line in the app's page. False when the app is not open. */
+    static boolean page(String js) {
         final MainActivity a = current;
-        if (a != null && a.web != null) a.runOnUiThread(() -> a.web.evaluateJavascript("window.__mediaCmd && window.__mediaCmd('" + c.replace("'", "") + "')", null));
+        if (a == null || a.web == null) return false;
+        a.runOnUiThread(() -> { if (a.web != null) a.web.evaluateJavascript(js, null); });
+        return true;
     }
 
     private Updater updaterInst;
@@ -279,6 +284,12 @@ public class MainActivity extends Activity {
     /** A YouTube link (or shared text containing one) opens that video inside the app. */
     private void handleIntent(Intent intent, boolean running) {
         if (intent == null) return;
+        if ("android.media.action.MEDIA_PLAY_FROM_SEARCH".equals(intent.getAction())) {
+            final String query = intent.getStringExtra(android.app.SearchManager.QUERY);
+            final String ask = "(function t(n){ if (window.__car) window.__car.search(" + JSONObject.quote(query == null ? "" : query) + "); else if (n < 60) setTimeout(function(){t(n+1)}, 250); })(0)";
+            web.postDelayed(() -> web.evaluateJavascript(ask, null), running ? 0 : 400);
+            return;
+        }
         String text = null;
         if (Intent.ACTION_VIEW.equals(intent.getAction()) && intent.getData() != null) text = intent.getData().toString();
         else if (Intent.ACTION_SEND.equals(intent.getAction())) text = intent.getStringExtra(Intent.EXTRA_TEXT);
@@ -365,19 +376,21 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 try {
                     if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 31);
+                    final long p = (long) (pos * 1000), d = (long) (dur * 1000);
+                    Playback.session(MainActivity.this);
+                    Playback.update(title, artist, art, playing, p, d);   // the car and the lock screen follow this even without the notification
                     if (MusicService.instance == null) {
                         if (!playing) return;
                         startForegroundService(new Intent(MainActivity.this, MusicService.class));
                     }
-                    final long p = (long) (pos * 1000), d = (long) (dur * 1000);
-                    // the service finishes starting a moment later; hand it the state as soon as it exists
-                    new android.os.Handler(getMainLooper()).postDelayed(() -> { MusicService s = MusicService.instance; if (s != null) s.update(title, artist, art, playing, p, d); }, MusicService.instance == null ? 400 : 0);
+                    // the service finishes starting a moment later; draw its notification as soon as it exists
+                    new android.os.Handler(getMainLooper()).postDelayed(() -> { MusicService s = MusicService.instance; if (s != null) s.show(); }, MusicService.instance == null ? 300 : 0);
                 } catch (Throwable ignored) { }
             });
         }
 
         @JavascriptInterface
-        public void musicNotifOff() { runOnUiThread(() -> { try { stopService(new Intent(MainActivity.this, MusicService.class)); } catch (Throwable ignored) { } }); }
+        public void musicNotifOff() { runOnUiThread(() -> { Playback.off(); try { stopService(new Intent(MainActivity.this, MusicService.class)); } catch (Throwable ignored) { } }); }
 
         @JavascriptInterface
         public void setPip(final boolean on) { runOnUiThread(() -> setPipWanted(on)); }
@@ -433,6 +446,16 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void openExternal(final String url) { runOnUiThread(() -> MainActivity.this.openExternal(url)); }
+
+        /** Android Auto: the page's answer to a list the car asked for, the up-next list, and "ready". */
+        @JavascriptInterface
+        public void carResult(String request, String json) { CarService.deliver(request, json); }
+
+        @JavascriptInterface
+        public void carQueue(String json, double current) { runOnUiThread(() -> { Playback.session(MainActivity.this); Playback.queue(json, (long) current); }); }
+
+        @JavascriptInterface
+        public void carReady() { CarService.refresh(); }
 
         /** Videos saved for watching without a connection (see VideoDownloads). */
         @JavascriptInterface
