@@ -1,5 +1,6 @@
 // Playback: one <video> for the picture and a hidden <audio> that follows it (the two arrive as separate streams),
 // reconnecting, SponsorBlock, captions and reporting to the YouTube history.
+import { savedStream } from './offline.js';
 import { S, setting, setSetting as setSettingNow, progress, emit } from './state.js';
 
 export const video = Object.assign(document.createElement('video'), { playsInline: true, preload: 'auto' });
@@ -133,6 +134,9 @@ export async function load(id, o = {}) {
   const my = ++loadSeq; state.error = null;
   const perf = { data: !!setting('dataSaver'), power: !!setting('powerSaver') };
   if (reconnects.skip.length) perf.skip = reconnects.skip.slice();
+  // a video saved on the phone plays from there (unless the files just failed to play)
+  const kept = !o.safe && savedStream(id);
+  if (kept) { state.via = 'saved'; state.limited = false; await apply(kept, o.start || 0, o.autoplay !== false, my); return; }
   let s;
   try { s = await api().stream(id, o.quality || state.quality || 'auto', false, !!o.safe, perf); }
   catch (e) { if (my === loadSeq) { state.error = e.message || String(e); emit('player:error', state.error); } return; }

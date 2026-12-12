@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Download videos to watch without a connection, in 1080p, 720p or 360p. They are kept inside the app; find them under You, Downloads.
 - Live streams have their chat (read only).
 - Channel pages have a Posts tab with pictures, polls, videos and each post's comments.
 - Your playlists: rename and delete them, remove videos from them, and make new ones from the Playlists page or the Save menu.

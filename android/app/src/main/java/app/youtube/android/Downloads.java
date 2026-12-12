@@ -103,7 +103,7 @@ final class Downloads {
     }
 
     /** A bounded piece of a file (a = -1 means the whole thing, for small files such as covers). */
-    private static byte[] fetch(String url, String ua, long a, long b, long[] info) {
+    static byte[] fetch(String url, String ua, long a, long b, long[] info) {
         HttpURLConnection c = null;
         try {
             c = (HttpURLConnection) new URL(url).openConnection();

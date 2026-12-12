@@ -3,9 +3,10 @@ import { h, ic, avatar, fmtDur, linkify } from '../dom.js';
 import { app } from '../app.js';
 import { S, on, localHistory, ensureSubs } from '../state.js';
 import { page, push, pop } from '../nav.js';
-import { Feed, chips, videoCard, sharpImg, playlistCard, shortCard, emptyState, skeletons, meta } from '../cards.js';
+import { Feed, chips, videoCard, sharpImg, playlistCard, shortCard, emptyState, skeletons, meta , renderItem } from '../cards.js';
 import { topBar } from './home.js';
 import { menu, toast, sheet, dialog, confirmDialog } from '../overlay.js';
+import { savedList, downloading, watchSaved } from '../offline.js';
 
 const api = () => window.api;
 const toItems = (vs) => vs.map((v) => ({ ...v, type: v.isShort ? 'short' : 'video' }));
@@ -57,7 +58,7 @@ export function createYou() {
     const item = (icon, label, fn) => h('button.row', { onclick: fn }, ic(icon), h('span.lbl', label));
     p.body.appendChild(h('div.ylist',
       item('videos', 'Your videos', () => (S.signedIn ? app.toast('Open your channel from Account') : app.signIn())),
-      item('download', 'Downloads', () => toast('Downloads are not available yet')),
+      item('download', 'Downloads', () => openDownloads()),
       item('clock', 'Watch later', () => (S.signedIn ? app.openPlaylist('WL') : app.signIn())),
       item('like', 'Liked videos', () => (S.signedIn ? app.openPlaylist('LL') : app.signIn())),
       h('hr'), item('settings', 'Settings', () => app.openSettings()), item('help', 'Help & feedback', () => app.bugReport())));
@@ -65,6 +66,19 @@ export function createYou() {
   build(); on('account', () => p.el.isConnected && build());
   p.onShow = () => { if (p._shown) build(); p._shown = true; };
   return p;
+}
+// Videos saved on the phone, and the ones still coming.
+export function openDownloads() {
+  const p = page({ cls: 'dls', hdr: h('div.bar', h('button.ib', { onclick: () => pop(), 'aria-label': 'Back' }, ic('back')), h('h1.pt', 'Downloads')) });
+  const box = h('div.feed'); p.body.appendChild(box);
+  const draw = () => {
+    const coming = Object.entries(downloading()).map(([id, pct]) => h('div.dl-row', h('span', `Downloading… ${pct}%`), h('button.pill', { onclick: () => api().vdlCancel(id) }, 'Cancel')));
+    const done = savedList().map((m) => renderItem({ type: 'video', id: m.id, title: m.title, channel: m.channel, channelId: m.channelId, duration: m.duration, views: Math.max(1, Math.round((m.size || 0) / 1e6)) + ' MB', published: m.quality ? m.quality + 'p' : '', thumb: `https://appassets.androidplatform.net/offline/video/${m.id}.jpg`, saved: true }, { variant: 'row' }));
+    box.replaceChildren(...coming, ...done.filter(Boolean));
+    if (!box.childElementCount) box.appendChild(h('div.empty', h('h2', 'No downloads'), h('p', 'Choose Download under a video to watch it without a connection.')));
+  };
+  const stop = watchSaved(() => (p.el.isConnected ? draw() : stop()));
+  draw(); push(p);
 }
 export function openHistory() {
   const p = page({ cls: 'hist', hdr: h('div.bar', h('button.ib', { onclick: () => pop(), 'aria-label': 'Back' }, ic('back')), h('h1.pt', 'History'), h('div.grow'), !S.signedIn && h('button.ib', { 'aria-label': 'Clear history', onclick: () => { localHistory.clear(); pop(); } }, ic('trash'))) });

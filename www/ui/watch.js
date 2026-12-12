@@ -8,6 +8,7 @@ import { sheet, menu, pick, toast } from './overlay.js';
 import { newPlaylist } from './screens/lists.js';
 import { videoCard, shortsShelf, chips } from './cards.js';
 import * as E from './engine.js';
+import { downloadVideo, savedInfo, downloading, watchSaved } from './offline.js';
 
 const { video } = E;
 let el, wp, wd, ctl, cur = null, info = null, mode = 'closed', fs = false, ctlTimer = 0, ctlOn = true, ctx = null, related = [], seeking = false, nextTimer = 0;
@@ -51,7 +52,7 @@ export function openVideo(v, c) {
   if (video.parentNode !== wp) { wp.insertBefore(video, wp.firstChild); video.loop = false; video.classList.remove('sv'); video.ontimeupdate = null; }
   cur = { ...v }; info = null; related = []; E.open(v.id); E.state.info = null;
   E.state.noHistory = !!(c && c.noHistory);   // "Play without history": nothing is added here or on YouTube
-  if (!E.state.noHistory) localHistory.add(v);
+  if (!E.state.noHistory) localHistory.add(v.saved ? { ...v, saved: false, thumb: `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg` } : v);
   mode = 'full'; el.className = 'full'; el.style.cssText = ''; document.getElementById('app').classList.add('watching');
   setMini(false); $('.perr').textContent = ''; $('.upnext').classList.remove('on'); clearTimeout(nextTimer);
   renderShell(); showCtl(true);
@@ -66,7 +67,7 @@ export function openVideo(v, c) {
     if (mem && mem.subs !== undefined) { if (mem.subs !== 'off') { const [lang, a] = mem.subs.split('|'); if ((i.captionTracks || []).some((t) => t.lang === lang && !!t.auto === !!a)) { E.state.capKey = mem.subs; E.loadCaptions(v.id, lang, !!a); } } }
     else if (setting('subDefaultOn') && i.captionTracks && i.captionTracks.length) setCaptions(true);
     if (setting('prefetchNext')) { const n = related.find((x) => !x.isShort); n && window.api.prefetch(n.id).catch(() => {}); n && E.prefetchStream(n.id); }
-  }).catch((e) => { console.log('[t] details: ' + (e && e.stack || e)); if (cur && cur.id === v.id && !info) $('.perr').textContent = 'Could not load this video: ' + e.message; });   // (a page problem after the details arrived must not cover a working player)
+  }).catch((e) => { console.log('[t] details: ' + (e && e.stack || e)); if (cur && cur.id === v.id && !info && !savedInfo(v.id)) $('.perr').textContent = 'Could not load this video: ' + e.message; });   // (a page problem after the details arrived must not cover a working player)
   if (S.signedIn) ensureSubs().then(() => cur && renderDetails());
 }
 const qualityPref = () => { const q = String(setting('quality')); return q === '0' ? 'auto' : q; };
@@ -274,6 +275,13 @@ function renderShell() {
   wd.scrollTop = 0; drawTitle();
 }
 const num = (n) => (n == null || n === '' ? '' : typeof n === 'number' || /^\d+$/.test(String(n)) ? fmtCount(+n) : String(n));
+// The Download button says where this video's download stands.
+function paintDl(b) {
+  const id = cur && cur.id, done = !!savedInfo(id), pct = downloading()[id];
+  b.replaceChildren(ic(done ? 'downloadDone' : 'download'), h('span', done ? 'Downloaded' : pct != null ? pct + '%' : 'Download'));
+  return b;
+}
+watchSaved((id) => { const b = cur && cur.id === id && wd && wd.querySelector('.act.dl'); if (b) paintDl(b); });
 function renderDetails() {
   if (!info || !cur) return;
   const likes = num(info.likes), views = info.views ? fmtCount(+info.views) + ' views' : cur.views;
@@ -283,7 +291,7 @@ function renderDetails() {
   const actions = h('div.actions',
     h('div.seg', { style: place('acts', 'like') }, h('button.act' + (mine === 'like' ? '.on' : ''), { onclick: () => rate('like') }, ic(mine === 'like' ? 'likeOn' : 'like'), likes ? h('span', likes) : null), h('button.act.dis' + (mine === 'dislike' ? '.on' : ''), { 'aria-label': 'Dislike', onclick: () => rate('dislike') }, ic(mine === 'dislike' ? 'dislikeOn' : 'dislike'), h('span.dcount'))),
     h('button.act', { style: place('acts', 'share'), onclick: share }, ic('share'), h('span', 'Share')),
-    h('button.act', { style: place('acts', 'download'), onclick: () => toast('Downloads are not available yet') }, ic('download'), h('span', 'Download')),
+    paintDl(h('button.act.dl', { style: place('acts', 'download'), onclick: () => downloadVideo({ ...cur, title: info.title || cur.title, channel: info.channel || cur.channel }) })),
     h('button.act', { style: place('acts', 'save'), onclick: () => saveMenu(cur) }, ic('save'), h('span', 'Save')),
     h('button.act', { style: place('acts', 'clip'), onclick: () => toast('Clips are not available in this app') }, ic('clip'), h('span', 'Clip')));
   const sections = [

@@ -374,3 +374,4 @@ a.lk{color:var(--blue)}
 .tr-row{display:flex;gap:14px;width:100%;padding:9px 16px;text-align:left;align-items:flex-start;font:400 14px/20px var(--f)}
 .tr-row b{flex:none;min-width:44px;color:#3ea6ff;font-weight:500}.tr-row.on{background:var(--chip)}
 .tr-note{padding:24px 16px;color:var(--text2)}
+.dl-row{display:flex;align-items:center;justify-content:space-between;padding:10px 16px}

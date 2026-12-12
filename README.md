@@ -8,7 +8,7 @@ YouTube side done in JavaScript on the device by [youtubei.js](https://github.co
 ## What it does
 
 - **YouTube:** Home, Shorts, Subscriptions and You; voice search and search filters; channels and their Posts; playlists you
-  can edit; comments (read, post, like); live chat (read only); transcripts; volume boost; history that syncs with your account, picture-in-picture, full screen, SponsorBlock, captions, and a Customize layout screen
+  can edit; comments (read, post, like); live chat (read only); transcripts; volume boost; video downloads that play without a connection; history that syncs with your account, picture-in-picture, full screen, SponsorBlock, captions, and a Customize layout screen
   (Settings) for the order of the tabs and buttons.
 - **Music mode:** one tap on the note in the top bar turns the whole app into a YouTube Music style app (after the 2026 app):
   Home, Search (with Explore) and Library; album, playlist and artist pages; a now-playing screen with lyrics, related songs

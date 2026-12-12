@@ -29,6 +29,8 @@ function pageMenu(items) {
 
 const cbs = { media: [], openVideo: [], update: [], download: [], dl: [] };
 window.__dlState = (st) => cbs.dl.forEach((f) => f(st));   // the native downloader's progress
+const vdlCbs = [];
+window.__vdlState = (st) => vdlCbs.forEach((f) => f(st));   // the same, for saved videos
 window.__updState = (st) => cbs.update.forEach((f) => f(st));   // the native updater's progress
 window.__media = (cmd) => cbs.media.forEach((f) => f(cmd));      // called by the native media notification
 window.__openVideo = (id) => cbs.openVideo.forEach((f) => f(id)); // called when a YouTube link is opened with this app
@@ -66,7 +68,9 @@ window.api = {
   muHome: (c) => call('mu:home', c), muExplore: () => call('mu:explore'), muSearch: (q, f) => call('mu:search', q, f), muAlbum: (id) => call('mu:album', id), muArtist: (id) => call('mu:artist', id), muPlaylist: (id) => call('mu:playlist', id), muUpNext: (v, p) => call('mu:upnext', v, p), muLyrics: (v) => call('mu:lyrics', v), muLibrary: () => call('mu:library'), muSave: (p, o) => call('mu:save', p, o), muLibraryIds: () => call('mu:libraryIds'),
   createPlaylist: (t, v, p) => call('me:createPlaylist', t, v, p), removeFromPlaylist: (p, v) => call('me:removeFromPlaylist', p, v), deletePlaylist: (p) => call('me:deletePlaylist', p), renamePlaylist: (p, t) => call('me:renamePlaylist', p, t),
   dlStart: (id, url, meta) => { B.dlStart(id, url, JSON.stringify(meta || {})); }, dlCancel: (id) => B.dlCancel && B.dlCancel(id), dlList: () => { try { return JSON.parse(B.dlList()); } catch { return { items: [], active: {}, bytes: 0 }; } },
-  dlRemove: (id) => { try { return B.dlRemove(id); } catch { return false; } }, dlHas: (id) => { try { return !!B.dlHas(id); } catch { return false; } }, onDl: (cb) => cbs.dl.push(cb), muPrivate: (id, c) => call('mu:private', id, c),
+  dlRemove: (id) => { try { return B.dlRemove(id); } catch { return false; } }, dlHas: (id) => { try { return !!B.dlHas(id); } catch { return false; } }, onDl: (cb) => cbs.dl.push(cb),
+  vdlStart: (id, v, a, meta) => B.vdlStart(id, v, a, JSON.stringify(meta || {})), vdlCancel: (id) => B.vdlCancel && B.vdlCancel(id), vdlRemove: (id) => { try { return B.vdlRemove(id); } catch { return false; } },
+  vdlList: () => { try { return JSON.parse(B.vdlList()); } catch { return { items: [], active: {} }; } }, onVdl: (cb) => vdlCbs.push(cb), muPrivate: (id, c) => call('mu:private', id, c),
   chatOpen: (id) => call('yt:chatOpen', id), chatRead: (t) => call('yt:chatRead', t), chatClose: (t) => call('yt:chatClose', t),
   mHome: (c, s) => call('m:home', c, s), mSearch: (q, f) => call('m:search', q, f), mMore: (t) => call('m:more', t), mShorts: (s) => call('m:shorts', s),
   meSubs: feed('me:subs'), meSubsMore: (c) => call('me:subs-more', c), meHistory: () => call('me:history'), mePlaylists: () => call('me:playlists'),

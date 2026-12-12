@@ -434,6 +434,19 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void openExternal(final String url) { runOnUiThread(() -> MainActivity.this.openExternal(url)); }
 
+        /** Videos saved for watching without a connection (see VideoDownloads). */
+        @JavascriptInterface
+        public void vdlStart(String id, String video, String audio, String meta) { videos().start(id, video, audio, meta); }
+
+        @JavascriptInterface
+        public void vdlCancel(String id) { videos().cancel(id); }
+
+        @JavascriptInterface
+        public String vdlList() { return videos().list(); }
+
+        @JavascriptInterface
+        public boolean vdlRemove(String id) { return videos().remove(id); }
+
         /** Speech to text with the phone's own recogniser; the words come back as window.__voice("..."). */
         @JavascriptInterface
         public void voiceSearch() {
@@ -630,12 +643,13 @@ public class MainActivity extends Activity {
     /** A song saved on the phone, answered with the part the player asks for (so seeking works offline too). */
     private WebResourceResponse offline(WebResourceRequest request) {
         try {
-            java.io.File f = downloads().served(request.getUrl().getLastPathSegment());
+            boolean video = request.getUrl().getPath().startsWith("/offline/video/");
+            java.io.File f = video ? videos().served(request.getUrl().getLastPathSegment()) : downloads().served(request.getUrl().getLastPathSegment());
             if (f == null) return null;
             long total = f.length(), start = 0, end = total - 1;
             String range = request.getRequestHeaders().get("Range");
             if (range != null) { java.util.regex.Matcher m = RANGE.matcher(range); if (m.find()) { if (!m.group(1).isEmpty()) start = Long.parseLong(m.group(1)); if (!m.group(2).isEmpty()) end = Math.min(total - 1, Long.parseLong(m.group(2))); } }
-            String name = f.getName(), mime = name.endsWith(".jpg") ? "image/jpeg" : name.endsWith(".webm") ? "audio/webm" : "audio/mp4";
+            String name = f.getName(), kind = name.contains(".v.") ? "video/" : "audio/", mime = name.endsWith(".jpg") ? "image/jpeg" : kind + (name.endsWith(".webm") ? "webm" : "mp4");
             java.util.HashMap<String, String> h = new java.util.HashMap<>();
             h.put("Accept-Ranges", "bytes"); h.put("Access-Control-Allow-Origin", "*");
             if (name.endsWith(".jpg")) { h.put("Content-Length", String.valueOf(total)); return new WebResourceResponse(mime, null, 200, "OK", h, new java.io.FileInputStream(f)); }
@@ -643,6 +657,12 @@ public class MainActivity extends Activity {
             h.put("Content-Range", "bytes " + start + "-" + end + "/" + total);
             return new WebResourceResponse(mime, null, 206, "Partial Content", h, new java.io.FileInputStream(f));   // (WebView skips `start` bytes of the stream itself, as with the media proxy)
         } catch (Throwable t) { return null; }
+    }
+
+    private VideoDownloads videosInst;
+    synchronized VideoDownloads videos() {
+        if (videosInst == null) videosInst = new VideoDownloads(this, (o) -> { final String js = "window.__vdlState && window.__vdlState(" + o.toString() + ")"; runOnUiThread(() -> { if (web != null) web.evaluateJavascript(js, null); }); });
+        return videosInst;
     }
 
     private Downloads downloadsInst;

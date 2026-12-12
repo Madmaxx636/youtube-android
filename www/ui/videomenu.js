@@ -3,6 +3,7 @@ import { menu, toast } from './overlay.js';
 import { app } from './app.js';
 import { S, queue, progress, localHistory } from './state.js';
 import { saveMenu } from './watch.js';
+import { downloadVideo, savedInfo } from './offline.js';
 import { blocked, hidden } from '../extras.js';
 
 const secs = (d) => String(d || '').split(':').reduce((a, x) => a * 60 + (parseInt(x, 10) || 0), 0);
@@ -16,6 +17,7 @@ export function videoMenu(v) {
     { icon: 'clock', label: 'Save to Watch later', onclick: () => saveMenu(v) },
     { icon: 'save', label: 'Save to playlist', onclick: () => saveMenu(v) },
     v.ownPlaylist ? { icon: 'trash', label: 'Remove from this playlist', onclick: async () => { try { await window.api.removeFromPlaylist(v.ownPlaylist, v.id); drop((d) => d.vid === v.id); toast('Removed from the playlist'); } catch (e) { toast('Could not remove: ' + e.message); } } } : null,
+    { icon: 'download', label: savedInfo(v.id) ? 'Remove download' : 'Download', onclick: () => downloadVideo(v) },
     { icon: 'eye', label: 'Play without history', onclick: () => app.openVideo(v, { noHistory: true }) },
     { icon: 'check', label: 'Mark as watched', onclick: () => { const d = secs(v.duration) || 1; progress.set(v.id, d, 100); if (S.signedIn && window.api.historyStart) window.api.historyStart(v.id, Math.max(0, d - 2)).catch(() => {}); toast('Marked as watched'); } },
     { divider: true },
