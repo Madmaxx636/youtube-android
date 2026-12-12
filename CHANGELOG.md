@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Live streams have their chat (read only).
+- Channel pages have a Posts tab with pictures, polls, videos and each post's comments.
+- Your playlists: rename and delete them, remove videos from them, and make new ones from the Playlists page or the Save menu.
+- Search filters (in the menu on the results page): type, upload date, duration, features and sort order.
+- Transcripts: open a video's description and choose Show transcript. Tap a line to jump to it.
+- Volume boost, up to +12 dB, in the player's settings. It is off unless you turn it on.
+- Voice search, using your phone's speech recognition.
+- The Shorts tab follows YouTube's own "up next" list instead of search results.
+- Fixed: movies did not appear in search results.
+
 ## 0.7.1
 
 - Fixed: the "Under 4 minutes" search filter did not filter anything. It now works, and is called "Under 3 minutes" to match the length YouTube offers.

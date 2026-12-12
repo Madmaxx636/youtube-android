@@ -7,8 +7,8 @@ YouTube side done in JavaScript on the device by [youtubei.js](https://github.co
 
 ## What it does
 
-- **YouTube:** Home, Shorts, Subscriptions and You; search with filters; channels, playlists, comments (read, post, like), history
-  that syncs with your account, picture-in-picture, full screen, SponsorBlock, captions, and a Customize layout screen
+- **YouTube:** Home, Shorts, Subscriptions and You; voice search and search filters; channels and their Posts; playlists you
+  can edit; comments (read, post, like); live chat (read only); transcripts; volume boost; history that syncs with your account, picture-in-picture, full screen, SponsorBlock, captions, and a Customize layout screen
   (Settings) for the order of the tabs and buttons.
 - **Music mode:** one tap on the note in the top bar turns the whole app into a YouTube Music style app (after the 2026 app):
   Home, Search (with Explore) and Library; album, playlist and artist pages; a now-playing screen with lyrics, related songs
@@ -61,7 +61,7 @@ A release build is signed with a key read from `~/.youtube-android-keystore/keys
 
 ## Not in this version yet
 
-Cast, voice search, and a release signing key (APKs are signed with the debug key, so each one installs over the last).
+Cast, writing in live chat, and a release signing key (APKs are signed with the debug key, so each one installs over the last).
 
 ## Licence
 
