@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.8.0
 
-- Android Auto: music mode appears in the car, with Home, Recent, Library and Downloads, playback controls, the up-next list and "play …" by voice. It starts from the car even when the app is not open. Android Auto needs one setting changed first (see the README).
+- Android Auto: music mode appears in the car, with Home, Recent, Library and Downloads, playback controls, the up-next list and "play …" by voice. It starts from the car even when the app is not open. Android Auto hides apps from outside the Play Store until you allow them: in its settings, tap Version until developer mode turns on, then open Developer settings and turn on Unknown sources.
 - Music pauses when headphones are unplugged or the car disconnects, instead of carrying on through the phone speaker.
 - Download videos to watch without a connection, in 1080p, 720p or 360p. They are kept inside the app; find them under You, Downloads.
 - Live streams have their chat (read only).
