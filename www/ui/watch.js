@@ -5,6 +5,7 @@ import { app } from './app.js';
 import { dearrow, dislikes, perChannel } from '../extras.js';
 import { S, on, setting, setSetting, ratings, isSubscribed, setSubscribed, ensureSubs, localHistory, progress, queue, barColors } from './state.js';
 import { sheet, menu, pick, toast } from './overlay.js';
+import { newPlaylist } from './screens/lists.js';
 import { videoCard, shortsShelf, chips } from './cards.js';
 import * as E from './engine.js';
 
@@ -338,8 +339,7 @@ export function saveMenu(v) {
 async function savePlaylist(v) {
   if (!S.signedIn) return app.signIn('Sign in to save videos to playlists.');
   let lists = []; try { lists = await window.api.mePlaylists(); } catch (e) { return toast(e.message); }
-  if (!lists.length) return toast('You have no playlists');
-  menu(lists.map((p) => ({ icon: 'playlist', label: p.title, onclick: async () => { try { await window.api.addToPlaylist(p.id, v.id); toast('Saved to ' + p.title); } catch (e) { toast('Could not save: ' + e.message); } } })), { title: 'Save to playlist' });
+  menu([{ icon: 'plus', label: 'New playlist', onclick: () => newPlaylist(v) }, ...lists.map((p) => ({ icon: 'playlist', label: p.title, onclick: async () => { try { await window.api.addToPlaylist(p.id, v.id); toast('Saved to ' + p.title); } catch (e) { toast('Could not save: ' + e.message); } } }))], { title: 'Save to playlist' });
 }
 
 // ---------- description ----------

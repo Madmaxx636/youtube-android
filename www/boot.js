@@ -64,7 +64,7 @@ window.api = {
   authRemove: (id) => call('auth:remove', id), authChannels: () => call('auth:channels'), authSetChannel: (t, n) => call('auth:setChannel', t, n),
   onAuth: (cb) => on('auth', cb),
   muHome: (c) => call('mu:home', c), muExplore: () => call('mu:explore'), muSearch: (q, f) => call('mu:search', q, f), muAlbum: (id) => call('mu:album', id), muArtist: (id) => call('mu:artist', id), muPlaylist: (id) => call('mu:playlist', id), muUpNext: (v, p) => call('mu:upnext', v, p), muLyrics: (v) => call('mu:lyrics', v), muLibrary: () => call('mu:library'), muSave: (p, o) => call('mu:save', p, o), muLibraryIds: () => call('mu:libraryIds'),
-  createPlaylist: (t, v, p) => call('me:createPlaylist', t, v, p), removeFromPlaylist: (p, v) => call('me:removeFromPlaylist', p, v), deletePlaylist: (p) => call('me:deletePlaylist', p),
+  createPlaylist: (t, v, p) => call('me:createPlaylist', t, v, p), removeFromPlaylist: (p, v) => call('me:removeFromPlaylist', p, v), deletePlaylist: (p) => call('me:deletePlaylist', p), renamePlaylist: (p, t) => call('me:renamePlaylist', p, t),
   dlStart: (id, url, meta) => { B.dlStart(id, url, JSON.stringify(meta || {})); }, dlCancel: (id) => B.dlCancel && B.dlCancel(id), dlList: () => { try { return JSON.parse(B.dlList()); } catch { return { items: [], active: {}, bytes: 0 }; } },
   dlRemove: (id) => { try { return B.dlRemove(id); } catch { return false; } }, dlHas: (id) => { try { return !!B.dlHas(id); } catch { return false; } }, onDl: (cb) => cbs.dl.push(cb), muPrivate: (id, c) => call('mu:private', id, c),
   chatOpen: (id) => call('yt:chatOpen', id), chatRead: (t) => call('yt:chatRead', t), chatClose: (t) => call('yt:chatClose', t),

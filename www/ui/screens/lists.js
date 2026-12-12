@@ -5,7 +5,7 @@ import { S, on, localHistory, ensureSubs } from '../state.js';
 import { page, push, pop } from '../nav.js';
 import { Feed, chips, videoCard, sharpImg, playlistCard, shortCard, emptyState, skeletons, meta } from '../cards.js';
 import { topBar } from './home.js';
-import { menu, toast, sheet } from '../overlay.js';
+import { menu, toast, sheet, dialog, confirmDialog } from '../overlay.js';
 
 const api = () => window.api;
 const toItems = (vs) => vs.map((v) => ({ ...v, type: v.isShort ? 'short' : 'video' }));
@@ -73,16 +73,36 @@ export function openHistory() {
 }
 function openPlaylists(pls) {
   const p = page({ cls: 'pls', hdr: h('div.bar', h('button.ib', { onclick: () => pop(), 'aria-label': 'Back' }, ic('back')), h('h1.pt', 'Playlists')) });
-  p.body.appendChild(h('div.feed', pls.map(playlistCard))); push(p);
+  p.body.append(h('button.pill.newpl', { onclick: () => newPlaylist() }, ic('plus'), 'New playlist'), h('div.feed', pls.map(playlistCard))); push(p);
 }
+const askName = async (title, value, ok) => {
+  const name = await dialog({ title, input: { placeholder: 'Title', value }, actions: [{ label: 'Cancel', value: false }, { label: ok, value: true }] });
+  return typeof name === 'string' ? name.trim() : '';
+};
+export async function newPlaylist(video) {
+  if (!S.signedIn) return app.signIn('Sign in to make playlists.');
+  const name = await askName('New playlist', '', 'Create'); if (!name) return;
+  try { await api().createPlaylist(name, video ? [video.id] : [], 'PRIVATE'); toast(video ? `Made "${name}" with this video` : `Made "${name}"`); }
+  catch (e) { toast('Could not make the playlist: ' + e.message); }
+}
+// A playlist you can rename, delete and take videos out of.
+const ownPlaylist = (pl, id) => S.signedIn && /^PL/.test(id) && ['You', S.account.channel, S.account.name].filter(Boolean).includes(pl.author);
 
 // ---------- a playlist ----------
 export function openPlaylist(id) {
-  const p = page({ cls: 'plist', hdr: h('div.bar', h('button.ib', { onclick: () => pop(), 'aria-label': 'Back' }, ic('back')), h('div.grow'), h('button.ib', { 'aria-label': 'Search', onclick: () => app.search('') }, ic('search')), h('button.ib', { 'aria-label': 'More', onclick: () => {} }, ic('more'))) });
+  const p = page({ cls: 'plist', hdr: h('div.bar', h('button.ib', { onclick: () => pop(), 'aria-label': 'Back' }, ic('back')), h('div.grow'), h('button.ib', { 'aria-label': 'Search', onclick: () => app.search('') }, ic('search')), h('button.ib', { 'aria-label': 'More', onclick: () => more && more() }, ic('more'))) });
+  let more = null;
   p.body.appendChild(skeletons(1)); push(p);
   api().playlist(id).then((pl) => {
     const vids = pl.videos || [];
     const first = vids[0];
+    if (ownPlaylist(pl, id)) {
+      for (const v of vids) v.ownPlaylist = id;
+      more = () => menu([
+        { icon: 'edit', label: 'Rename playlist', onclick: async () => { const name = await askName('Rename playlist', pl.title, 'Save'); if (!name) return; try { await api().renamePlaylist(id, name); pl.title = name; p.body.querySelector('.plh h1').textContent = name; toast('Renamed'); } catch (e) { toast('Could not rename: ' + e.message); } } },
+        { icon: 'trash', label: 'Delete playlist', onclick: async () => { if (!(await confirmDialog('Delete playlist?', `"${pl.title}" will be deleted from your account.`, 'Delete'))) return; try { await api().deletePlaylist(id); toast('Playlist deleted'); pop(); } catch (e) { toast('Could not delete: ' + e.message); } } },
+      ], { title: pl.title });
+    }
     p.body.replaceChildren(
       h('div.plh', h('div.th', first ? h('img', { src: pl.cover || first.thumb }) : null), h('h1', pl.title), h('p.meta', [pl.author, pl.total ? pl.total + ' videos' : '', pl.updated].filter(Boolean).join(' · ')),
         h('div.plb', h('button.pill.pri', { onclick: () => first && app.openVideo(first, { list: vids, title: pl.title }) }, ic('play'), 'Play all'), h('button.pill', { onclick: () => { const s = vids.slice().sort(() => Math.random() - .5); s[0] && app.openVideo(s[0], { list: s, title: pl.title + ' (shuffled)' }); } }, ic('shuffle'), 'Shuffle'))),

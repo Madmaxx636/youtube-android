@@ -1423,6 +1423,11 @@ handlers['me:createPlaylist'] = async (title, videoIds, privacy) => {
 };
 // (the library's own remove looks the playlist up without the sign-in, which fails for private ones; YouTube can also remove by video id)
 handlers['me:removeFromPlaylist'] = async (playlistId, videoId) => { const i = await authed(); await i.actions.execute('/browse/edit_playlist', { playlistId: checkPl(playlistId), actions: [{ action: 'ACTION_REMOVE_VIDEO_BY_VIDEO_ID', removedVideoId: checkId(videoId) }] }); return true; };
+handlers['me:renamePlaylist'] = async (playlistId, title) => {
+  title = String(title || '').trim().slice(0, 150); if (!title) throw new Error('The playlist needs a name.');
+  await (await authed()).actions.execute('/browse/edit_playlist', { playlistId: checkPl(playlistId), actions: [{ action: 'ACTION_SET_PLAYLIST_NAME', playlistName: title }] });
+  libIds = null; return true;
+};
 handlers['me:deletePlaylist'] = async (playlistId) => { const i = await authed(); await execAs(i, '/playlist/delete', { playlistId: checkPl(playlistId) }, 'TV_EMBEDDED'); libIds = null; return true; };
 
 const baseStream = handlers['yt:stream'];
