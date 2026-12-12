@@ -341,3 +341,14 @@ a.lk{color:var(--blue)}
 .rp-foot{display:flex;gap:8px;flex-wrap:wrap;padding:4px 12px 90px}
 .dialog p{white-space:pre-line;max-height:55vh;overflow-y:auto}
 .rnote.top{margin:12px 16px 10px}
+
+/* live chat */
+.chatlist{display:flex;flex-direction:column;gap:10px;padding:8px 12px 16px}
+.chat-row{display:flex;gap:10px;align-items:flex-start;font:400 13px/18px var(--f)}
+.chat-row .av.s{width:24px;height:24px;flex:none}
+.chat-row b{font-weight:500;color:var(--text2);margin-right:6px}
+.chat-row.mod b{color:#5e84f1}.chat-row.own b{background:#ffd600;color:#111;border-radius:3px;padding:0 4px}
+.chat-row.paid,.chat-row.sticker{background:rgba(255,179,0,.18);border-radius:8px;padding:8px}
+.chat-row.member{background:rgba(15,157,88,.22);border-radius:8px;padding:8px}
+.chat-row.paid b,.chat-row.sticker b,.chat-row.member b{color:var(--text);display:block}
+.chat-row span{overflow-wrap:anywhere}.chat-row .emj{width:18px;height:18px;vertical-align:-4px}

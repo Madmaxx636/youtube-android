@@ -67,6 +67,7 @@ window.api = {
   createPlaylist: (t, v, p) => call('me:createPlaylist', t, v, p), removeFromPlaylist: (p, v) => call('me:removeFromPlaylist', p, v), deletePlaylist: (p) => call('me:deletePlaylist', p),
   dlStart: (id, url, meta) => { B.dlStart(id, url, JSON.stringify(meta || {})); }, dlCancel: (id) => B.dlCancel && B.dlCancel(id), dlList: () => { try { return JSON.parse(B.dlList()); } catch { return { items: [], active: {}, bytes: 0 }; } },
   dlRemove: (id) => { try { return B.dlRemove(id); } catch { return false; } }, dlHas: (id) => { try { return !!B.dlHas(id); } catch { return false; } }, onDl: (cb) => cbs.dl.push(cb), muPrivate: (id, c) => call('mu:private', id, c),
+  chatOpen: (id) => call('yt:chatOpen', id), chatRead: (t) => call('yt:chatRead', t), chatClose: (t) => call('yt:chatClose', t),
   mHome: (c, s) => call('m:home', c, s), mSearch: (q, f) => call('m:search', q, f), mMore: (t) => call('m:more', t), mShorts: (s) => call('m:shorts', s),
   meSubs: feed('me:subs'), meSubsMore: (c) => call('me:subs-more', c), meHistory: () => call('me:history'), mePlaylists: () => call('me:playlists'),
   feedback: (t) => call('me:feedback', t), rate: (id, k) => call('me:rate', id, k), subscribe: (c, o) => call('me:subscribe', c, o), postComment: (id, t) => call('me:comment', id, t),

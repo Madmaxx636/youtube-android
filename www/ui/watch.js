@@ -284,7 +284,7 @@ function renderDetails() {
     h('div.w-title', { onclick: openDescription }, h('h1', info.title || cur.title)),
     h('div.w-sub', { onclick: openDescription }, [views, info.published ? (info.relative || info.published) : cur.published].filter(Boolean).join('  '), tags ? '  ' + tags : '', h('b', '  …more')),
     h('div.w-ch', { }, avatar(info.channelThumb || cur.channelThumb, info.channel || cur.channel, 'av', info.channelId || cur.channelId), h('div.w-chn', { onclick: () => app.openChannel(info.channelId || cur.channelId) }, h('b', info.channel || cur.channel), h('span', info.subs || ' ')), subBtn),
-    actions, playlistTeaser(), commentsTeaser(), relatedBlock()];
+    actions, playlistTeaser(), chatTeaser(), commentsTeaser(), relatedBlock()];
   wd.replaceChildren(h('div.w-main', ...sections.slice(0, 6)), sections[6]);
   extraInfo(cur.id);
 }
@@ -376,6 +376,37 @@ function openPlaylistSheet() {
     h('span.pn', k === i ? ic('play') : String(k + 1)), h('img', { src: v.thumb || `https://i.ytimg.com/vi/${v.id}/mqdefault.jpg`, loading: 'lazy', alt: '' }), h('span.pt', h('b', v.title), h('small', v.channel || ''))));
   const sh = sheet({ title: (ctx.title || 'Playlist') + '  ·  ' + (i + 1) + ' / ' + list.length, body: h('div.pl-sheet', rows), full: true });
   setTimeout(() => { const c = sh.body.querySelector('.cur'); if (c) c.scrollIntoView({ block: 'center' }); }, 60);
+}
+
+// ---------- live chat (read only) ----------
+function chatTeaser() {
+  if (!info || !info.hasChat) return null;
+  return h('button.cteaser', { onclick: openChat }, h('div.ct-h', h('b', 'Live chat'), h('div.grow'), ic('expand')), h('div.ct-b', h('span', 'Tap to read the chat')));
+}
+function chatRow(m) {
+  const img = h('img.av.s', { src: m.avatar, alt: '', loading: 'lazy' });
+  const text = h('span', m.parts.map((p) => (p.img ? h('img.emj', { src: p.img, alt: p.alt }) : p.text)));
+  return h('div.chat-row.' + m.kind + (m.owner ? '.own' : '') + (m.mod ? '.mod' : ''), img, h('div', h('b', m.name + (m.amount ? ' · ' + m.amount : '')), text));
+}
+function openChat() {
+  const id = cur.id, list = h('div.chatlist');
+  let token = null, timer = 0, closed = false, stick = true;
+  list.appendChild(h('div.empty', 'Loading chat…'));
+  const sh = sheet({ title: 'Live chat', body: list, cls: 'csheet', onClose: () => { closed = true; clearTimeout(timer); if (token) window.api.chatClose(token).catch(() => {}); } });
+  const box = sh.body;
+  box.addEventListener('scroll', () => { stick = box.scrollHeight - box.scrollTop - box.clientHeight < 60; });
+  const poll = async () => {
+    const r = await window.api.chatRead(token).catch(() => null);
+    if (closed) return;
+    if (r && r.items.length) { list.querySelector('.empty')?.remove(); for (const m of r.items) list.appendChild(chatRow(m)); while (list.childElementCount > 200) list.firstChild.remove(); if (stick) box.scrollTop = box.scrollHeight; }
+    if (r && r.ended) { list.appendChild(h('div.empty', 'Chat has ended.')); return; }
+    if (cur && cur.id === id) timer = setTimeout(poll, 1000); else sh.close();
+  };
+  window.api.chatOpen(id).then((r) => {
+    if (!r) { list.replaceChildren(h('div.empty', 'This video has no live chat.')); return; }
+    token = r.token; if (closed) return window.api.chatClose(token);
+    poll();
+  }).catch((e) => list.replaceChildren(h('div.empty', 'Chat could not be loaded: ' + e.message)));
 }
 
 // ---------- comments ----------

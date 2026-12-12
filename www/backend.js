@@ -354,7 +354,7 @@ function videoInfo(id) {
     const r = {
       id, title: b.title, channel: b.author, channelId: b.channel_id,
       views: b.view_count, likes: b.like_count, description: b.short_description,
-      duration: b.duration, keywords: b.keywords || [], isLive: b.is_live,
+      duration: b.duration, keywords: b.keywords || [], isLive: b.is_live, hasChat: !!info.livechat && !info.livechat.is_replay,
       published: txt(info.primary_info?.published) || '',
       relative: txt(info.primary_info?.relative_date) || '',
       channelThumb: thumb(info.secondary_info?.owner?.author?.thumbnails) || '',
@@ -895,6 +895,16 @@ export const handlers = {
 // Each call returns { items, more }: items are { type: 'video' | 'short' | 'shorts' (a shelf) | 'playlist' | 'channel', ... } in page order,
 // and 'more' is a token to pass back for the next page (or null at the end).
 const pagers = new Map();
+const chats = new Map();
+function chatLine(item) {
+  const kind = { LiveChatTextMessage: 'text', LiveChatPaidMessage: 'paid', LiveChatPaidSticker: 'sticker', LiveChatMembershipItem: 'member' }[item?.type];
+  if (!kind) return null;
+  const msg = item.message || item.header_subtext;
+  const parts = (msg?.runs || []).map((r) => (r.emoji?.is_custom ? { img: fixUrl(r.emoji.image?.[0]?.url), alt: r.emoji.shortcuts?.[0] || '' } : { text: r.text || '' }));
+  if (!parts.length && txt(msg)) parts.push({ text: txt(msg) });
+  const a = item.author;
+  return { id: item.id, kind, name: txt(a?.name), avatar: fixUrl(a?.thumbnails?.[0]?.url), mod: !!a?.is_moderator, owner: !!a?.is_creator, parts, amount: txt(item.purchase_amount) };
+}
 const newPager = (next) => { const tok = crypto.randomBytes(6).toString('hex'); pagers.set(tok, next); capMap(pagers, 60); return tok; };
 function mapNodes(nodes, out = [], depth = 0, seen = new WeakSet()) {
   if (depth > 5) return out;
@@ -957,6 +967,34 @@ handlers['m:home'] = async (chip, seeds) => {
   if (acc.read().active) { try { const r = await tvHome(); if (r.items.length >= 8) return r; } catch (e) { dlog('warn', 'home feed:', e); } }
   return anonHome(seeds);
 };
+// Live chat, read only. The library keeps asking YouTube for new messages; the page collects what has arrived.
+handlers['yt:chatOpen'] = async (id) => {
+  checkId(id);
+  const info = relInfos.get(id) || await (await innertube()).getInfo(id);
+  if (!info.livechat || info.livechat.is_replay) return null;
+  for (const [t, c] of chats) if (Date.now() - c.at > 15000) { c.chat.stop(); chats.delete(t); } // left behind by a closed page
+  const chat = info.getLiveChat();
+  const st = { chat, queue: [], ended: false, at: Date.now() };
+  const take = (a) => {
+    const m = a.type === 'AddChatItemAction' ? chatLine(a.item) : null;
+    if (m) st.queue.push(m);
+    if (st.queue.length > 250) st.queue.splice(0, st.queue.length - 250);
+  };
+  chat.on('start', (c) => (c.actions || []).forEach(take));
+  chat.on('chat-update', take);
+  chat.on('error', (e) => console.log('[t] chat: ' + String(e && e.message || e).slice(0, 100)));
+  chat.on('end', () => { st.ended = true; });
+  chat.start();
+  const token = crypto_.randomUUID();
+  chats.set(token, st);
+  return { token };
+};
+handlers['yt:chatRead'] = async (token) => {
+  const st = chats.get(token); if (!st) return { items: [], ended: true };
+  st.at = Date.now();
+  return { items: st.queue.splice(0), ended: st.ended };
+};
+handlers['yt:chatClose'] = async (token) => { chats.get(token)?.chat.stop(); chats.delete(token); return true; };
 handlers['m:search'] = async (q, filter) => searchPage(await (await innertube()).search(String(q), SEARCH_FILTERS[filter] || {}));
 handlers['m:more'] = async (token) => { const next = pagers.get(token); if (!next) throw new Error('That list expired. Pull down to refresh.'); pagers.delete(token); return next(); };
 // Shorts: a first short to start from (given, or found by searching), then YouTube's own "what comes next" list for it.
