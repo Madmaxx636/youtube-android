@@ -46,12 +46,12 @@ final class Playback {
         Context app = c.getApplicationContext();
         session = new MediaSession(app, "music");
         session.setCallback(new MediaSession.Callback() {
-            @Override public void onPlay() { Page.command(app, "play"); }
+            @Override public void onPlay() { begin(app); Page.command(app, "play"); }
             @Override public void onPause() { Page.command(app, "pause"); }
             @Override public void onSkipToNext() { Page.command(app, "next"); }
             @Override public void onSkipToPrevious() { Page.command(app, "prev"); }
             @Override public void onSeekTo(long pos) { Page.command(app, "seek:" + (pos / 1000.0)); }
-            @Override public void onPlayFromMediaId(String id, Bundle extras) { car(app, "play(" + JSONObject.quote(id) + ")"); }
+            @Override public void onPlayFromMediaId(String id, Bundle extras) { if (!"signin".equals(id) && !"open".equals(id)) car(app, "play(" + JSONObject.quote(id) + ")"); }   // those two are notes, not songs
             @Override public void onPlayFromSearch(String query, Bundle extras) { car(app, "search(" + JSONObject.quote(query == null ? "" : query) + ")"); }
             @Override public void onSkipToQueueItem(long id) { car(app, "jump(" + id + ")"); }
         }, main);
@@ -70,7 +70,7 @@ final class Playback {
     /** Hands a request from the car to the page, starting the app first if it is not running. */
     private static void car(Context app, String call) {
         try {
-            starting();
+            begin(app);
             Page.get(app).forCar("window.__car." + call);
         } catch (Throwable t) {
             AppLog.write("ERROR", "car", "could not start: " + t);
@@ -78,13 +78,24 @@ final class Playback {
         }
     }
 
+    /**
+     * What has to happen the moment play is pressed. Android lets a background app start its playing service only for a
+     * few seconds after that, and a page that is still starting takes longer than that to make a sound.
+     */
+    private static void begin(Context app) {
+        MusicService.ensure(app);
+        starting(app);
+    }
+
     /** A spinner in the car while the first song is on its way. */
-    private static synchronized void starting() {
+    private static synchronized void starting(Context app) {
         if (session == null || !title.isEmpty()) return;
         session.setPlaybackState(new PlaybackState.Builder().setActions(ACTIONS).setState(PlaybackState.STATE_BUFFERING, 0, 0f).build());
         main.postDelayed(() -> {
             PlaybackState now = session.getController().getPlaybackState();
-            if (now != null && now.getState() == PlaybackState.STATE_BUFFERING) fail("Could not start. Open YouTube on your phone");
+            if (now == null || now.getState() != PlaybackState.STATE_BUFFERING) return;
+            fail("Could not start. Open YouTube on your phone");
+            app.stopService(new Intent(app, MusicService.class));
         }, 45000);
     }
 

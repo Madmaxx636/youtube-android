@@ -25,6 +25,12 @@ public class MusicService extends Service {
 
     @Override public IBinder onBind(Intent i) { return null; }
 
+    static void ensure(Context c) {
+        if (instance != null) return;
+        try { c.startForegroundService(new Intent(c, MusicService.class)); }
+        catch (Throwable t) { AppLog.write("WARN", "music", "could not start the playback service: " + t); }
+    }
+
     // headphones pulled out or the car gone: pause, so the music does not carry on out loud
     private final BroadcastReceiver noisy = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) { cmd("pause"); }
