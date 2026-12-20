@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The sound pick now skips Dolby tracks (AC-3 and E-AC-3) and prefers stereo AAC or Opus. For videos with surround sound YouTube offers those at the highest bitrate, and picking by bitrate chose them; on the desktop app that left videos without any sound. It has not been seen failing on the phone, but a player that cannot decode Dolby would fail the same way. A sound format set in Settings still wins.
+
 ## 0.8.0
 
 - Android Auto: music mode appears in the car, with Home, Recent, Library and Downloads, playback controls, the up-next list and "play …" by voice. It starts from the car even when the app is not open. Android Auto hides apps from outside the Play Store until you allow them: in its settings, tap Version until developer mode turns on, then open Developer settings and turn on Unknown sources.

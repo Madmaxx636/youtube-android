@@ -437,12 +437,15 @@ const sortArgs = (c) => {
 };
 // A specific audio language (say "es") is asked for first; if the video has no such track the normal pick is used.
 const audioLangFilter = (c) => (/^[a-z]{2,3}(-[A-Za-z0-9]+)?$/.test(c.audioLang || '') ? `[language^=${c.audioLang}]` : '');
+// Only AAC and Opus: a video with surround sound also offers Dolby tracks (AC-3, E-AC-3) with the highest bitrate, and the bitrate order picked
+// one of those, which many players cannot decode (on the desktop app it left videos without any sound). Stereo goes first, as everywhere else here.
+const PLAYABLE_AUDIO = "[acodec~='^(mp4a|opus)']", STEREO = '[audio_channels<=?2]';
 function streamFormat(quality, c, perf = {}) {
   const abrCap = perf.data ? Math.min(num(c.maxAudioBitrate) || 999, 96) : num(c.maxAudioBitrate);
   const abr = abrCap && abrCap < 999 ? `[abr<=${abrCap}]` : '';
-  const ac = acodecFilter(c.audioCodec);
+  const ac = acodecFilter(c.audioCodec) || PLAYABLE_AUDIO;   // the codec chosen in Settings, otherwise any the player can play
   const lf = audioLangFilter(c);
-  if (quality === 'audio') return [lf && `ba${lf}${ac}${abr}`, `ba${ac}${abr}`, `ba${abr}`, 'ba'].filter(Boolean).join('/');
+  if (quality === 'audio') return [lf && `ba${lf}${ac}${STEREO}${abr}`, `ba${ac}${STEREO}${abr}`, `ba${ac}${abr}`, `ba${PLAYABLE_AUDIO}`, `ba${abr}`, 'ba'].filter(Boolean).filter((f, i, all) => all.indexOf(f) === i).join('/');
   let cap = quality === 'best' || quality === 'auto' ? 0 : num(quality) || 0; // 'auto' now means the highest the video offers
   // Data saver and power saving cap the picture size (and so prefer H.264 below, which most devices decode in hardware).
   const lim = Math.min(perf.data ? num(c.dataSaverRes) || 480 : Infinity, perf.power ? num(c.powerRes) || 720 : Infinity);
@@ -452,7 +455,8 @@ function streamFormat(quality, c, perf = {}) {
   const br = num(c.maxVideoBitrate) ? `[tbr<=${num(c.maxVideoBitrate)}]` : '';
   // "auto" prefers H.264 up to 1080p (best hardware decoding); above that YouTube only offers VP9/AV1.
   const vc = c.codec === 'auto' ? (cap && cap <= 1080 ? vcodecFilter('avc1') : '') : vcodecFilter(c.codec);
-  return [lf && `bv*${h}${fps}${br}${vc}+ba${lf}${ac}${abr}`, `bv*${h}${fps}${br}${vc}+ba${ac}${abr}`, `bv*${h}${fps}${br}+ba${abr}`, `bv*${h}${fps}+ba`, `bv*${h}+ba`, `b${h}`].filter(Boolean).join('/');
+  // strictest first; a plain combined stream comes before a sound the player cannot play (a picture without sound is the last resort)
+  return [lf && `bv*${h}${fps}${br}${vc}+ba${lf}${ac}${STEREO}${abr}`, `bv*${h}${fps}${br}${vc}+ba${ac}${STEREO}${abr}`, `bv*${h}${fps}${br}${vc}+ba${ac}${abr}`, `bv*${h}${fps}${br}+ba${PLAYABLE_AUDIO}${abr}`, `bv*${h}${fps}+ba${PLAYABLE_AUDIO}`, `bv*${h}+ba${PLAYABLE_AUDIO}`, `b${h}`, `bv*${h}+ba`].filter(Boolean).filter((f, i, all) => all.indexOf(f) === i).join('/');
 }
 window.__yd = {};
 window.__ytdlpDone = (id, out, err) => { const p = window.__yd[id]; if (!p) return; delete window.__yd[id]; if (err) p.rej(new Error(err)); else p.res(out); };
