@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.1
 
 - The sound pick now skips Dolby tracks (AC-3 and E-AC-3) and prefers stereo AAC or Opus, in the yt-dlp lookup and in the signed-in TV lookup. For videos with surround sound YouTube offers those at the highest bitrate, and picking by bitrate chose them; on the desktop app that left videos without any sound. It has not been seen failing on the phone, but a player that cannot decode Dolby would fail the same way. A sound format set in Settings still wins.
 - Fixed: a playlist's header read "182 videos videos".
