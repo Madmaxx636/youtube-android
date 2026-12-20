@@ -24,10 +24,7 @@ public final class ArtProvider extends ContentProvider {
     }
 
     private static boolean pictureServer(String web) {
-        if (web == null) return false;
-        Uri u = Uri.parse(web);
-        String h = u.getHost();
-        return "https".equals(u.getScheme()) && h != null && (h.endsWith(".ytimg.com") || h.endsWith(".ggpht.com") || h.endsWith(".googleusercontent.com"));
+        return Hosts.https(web, ".ytimg.com", ".ggpht.com", ".googleusercontent.com");
     }
 
     @Override

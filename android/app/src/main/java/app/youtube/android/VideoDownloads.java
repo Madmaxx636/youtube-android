@@ -45,7 +45,7 @@ final class VideoDownloads {
     private static boolean media(String url) {
         if (url == null || url.isEmpty()) return false;
         Uri u = Uri.parse(url);
-        return u.getHost() != null && u.getHost().endsWith(".googlevideo.com") && "/videoplayback".equals(u.getPath());
+        return Hosts.https(url, ".googlevideo.com") && "/videoplayback".equals(u.getPath());
     }
 
     /** The details of a finished video, or null. */
@@ -86,7 +86,7 @@ final class VideoDownloads {
             meta.put("size", new File(dir, vName).length() + (both ? new File(dir, aName).length() : 0));
             meta.put("at", System.currentTimeMillis());
             String thumb = meta.optString("thumb", "");
-            if (thumb.startsWith("https://")) {
+            if (Hosts.https(thumb, ".ytimg.com", ".ggpht.com", ".googleusercontent.com")) {
                 try {
                     byte[] img = Downloads.fetch(thumb, UA, -1, -1, new long[] { -1 });
                     if (img != null) try (OutputStream o = new FileOutputStream(new File(dir, id + ".jpg"))) { o.write(img); }

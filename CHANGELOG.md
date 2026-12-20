@@ -2,7 +2,13 @@
 
 ## Unreleased
 
-- The sound pick now skips Dolby tracks (AC-3 and E-AC-3) and prefers stereo AAC or Opus. For videos with surround sound YouTube offers those at the highest bitrate, and picking by bitrate chose them; on the desktop app that left videos without any sound. It has not been seen failing on the phone, but a player that cannot decode Dolby would fail the same way. A sound format set in Settings still wins.
+- The sound pick now skips Dolby tracks (AC-3 and E-AC-3) and prefers stereo AAC or Opus, in the yt-dlp lookup and in the signed-in TV lookup. For videos with surround sound YouTube offers those at the highest bitrate, and picking by bitrate chose them; on the desktop app that left videos without any sound. It has not been seen failing on the phone, but a player that cannot decode Dolby would fail the same way. A sound format set in Settings still wins.
+- Fixed: a playlist's header read "182 videos videos".
+- Fixed: tapping a Short to pause or play it could log an error when the video would not start.
+- The in-app updater is safer on Android 8 to 12: the install result is accepted only with a secret that belongs to that update, so another app cannot send a forged one (the updater's own check, Android Lint, flagged it as an error). Android 13 and newer already refused those.
+- The video engine only accepts the yt-dlp options the app really uses (and a YouTube watch address), instead of refusing a list of dangerous ones.
+- Covers for downloads and Android Auto, and the video files saved for offline use, are only fetched from YouTube's own servers; the check now reads an address the same way the connection does, so an address written to look like one of them cannot pass.
+- The play, pause and next buttons on the notification pass their command to the page the same way every other line is passed.
 
 ## 0.8.0
 

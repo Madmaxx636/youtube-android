@@ -52,7 +52,7 @@ final class Downloads {
     void start(final String id, final String url, final String metaJson) {
         if (!okId(id) || url == null) { say(id, "error", -1, "Bad song."); return; }
         Uri u = Uri.parse(url);
-        if (u.getHost() == null || !u.getHost().endsWith(".googlevideo.com")) { say(id, "error", -1, "Not a YouTube address."); return; }
+        if (!Hosts.https(url, ".googlevideo.com")) { say(id, "error", -1, "Not a YouTube address."); return; }
         if (file(id) != null) { say(id, "done", 100, null); return; }
         if (active.containsKey(id)) return;
         active.put(id, 0); cancelled.remove(id);
@@ -91,7 +91,7 @@ final class Downloads {
             JSONObject meta = metaJson != null && !metaJson.isEmpty() ? new JSONObject(metaJson) : new JSONObject();
             meta.put("id", id); meta.put("file", done.getName()); meta.put("size", done.length()); meta.put("at", System.currentTimeMillis()); meta.put("mime", mime == null ? "audio/mp4" : mime);
             String thumb = meta.optString("thumb", "");
-            if (thumb.startsWith("https://")) { try { byte[] img = fetch(thumb, ua, -1, -1, new long[] { -1 }); if (img != null) { try (OutputStream o = new FileOutputStream(new File(dir, id + ".jpg"))) { o.write(img); } meta.put("cover", "/offline/" + id + ".jpg"); } } catch (Exception ignored) { } }
+            if (Hosts.https(thumb, ".ytimg.com", ".ggpht.com", ".googleusercontent.com")) { try { byte[] img = fetch(thumb, ua, -1, -1, new long[] { -1 }); if (img != null) { try (OutputStream o = new FileOutputStream(new File(dir, id + ".jpg"))) { o.write(img); } meta.put("cover", "/offline/" + id + ".jpg"); } } catch (Exception ignored) { } }
             try (OutputStream o = new FileOutputStream(new File(dir, id + ".json"))) { o.write(meta.toString().getBytes(StandardCharsets.UTF_8)); }
             active.remove(id);
             say(id, "done", 100, null);

@@ -118,7 +118,7 @@ export function openPlaylist(id) {
       ], { title: pl.title });
     }
     p.body.replaceChildren(
-      h('div.plh', h('div.th', first ? h('img', { src: pl.cover || first.thumb }) : null), h('h1', pl.title), h('p.meta', [pl.author, pl.total ? pl.total + ' videos' : '', pl.updated].filter(Boolean).join(' · ')),
+      h('div.plh', h('div.th', first ? h('img', { src: pl.cover || first.thumb }) : null), h('h1', pl.title), h('p.meta', [pl.author, pl.total ? (/videos?/i.test(String(pl.total)) ? String(pl.total) : pl.total + ' videos') : '', pl.updated].filter(Boolean).join(' · ')),
         h('div.plb', h('button.pill.pri', { onclick: () => first && app.openVideo(first, { list: vids, title: pl.title }) }, ic('play'), 'Play all'), h('button.pill', { onclick: () => { const s = vids.slice().sort(() => Math.random() - .5); s[0] && app.openVideo(s[0], { list: s, title: pl.title + ' (shuffled)' }); } }, ic('shuffle'), 'Shuffle'))),
       h('div.feed.rows', vids.map((v) => videoCard(v, { variant: 'row', ctx: { list: vids, title: pl.title } }))));
   }).catch((e) => p.body.replaceChildren(emptyState('Could not load this playlist', e.message)));

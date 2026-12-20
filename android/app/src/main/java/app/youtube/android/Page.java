@@ -254,7 +254,7 @@ final class Page extends ContextWrapper {
         final Context app = c.getApplicationContext();
         main.post(() -> {
             Page p = instance;
-            if (p != null && (p.ready || !"play".equals(cmd))) p.eval("window.__mediaCmd && window.__mediaCmd('" + cmd.replace("'", "") + "')");
+            if (p != null && (p.ready || !"play".equals(cmd))) p.eval("window.__mediaCmd && window.__mediaCmd(" + JSONObject.quote(cmd) + ")");
             else if ("play".equals(cmd)) get(app).forCar("window.__car.resume()");
         });
     }

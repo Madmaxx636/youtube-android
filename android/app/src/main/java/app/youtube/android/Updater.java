@@ -80,6 +80,9 @@ final class Updater {
         }, "updater").start();
     }
 
+    @android.annotation.SuppressLint("UnspecifiedRegisterReceiverFlag")   // the flag exists only from Android 13; the receiver checks a secret instead (see install)
+    private static void registerOpen(Context app, BroadcastReceiver r) { app.registerReceiver(r, new IntentFilter(ACTION)); }
+
     private void install(File apk) throws Exception {
         PackageInstaller pi = act.getPackageManager().getPackageInstaller();
         PackageInstaller.SessionParams p = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
@@ -91,8 +94,12 @@ final class Updater {
                 byte[] buf = new byte[64 * 1024]; int n; while ((n = in.read(buf)) > 0) out.write(buf, 0, n); s.fsync(out);
             }
             final Context app = act.getApplicationContext();
+            // Before Android 13 a receiver registered like this can also hear other apps. Only the answer to this update carries this secret, so
+            // a forged one (say, with an intent to launch inside it) is ignored.
+            final String secret = java.util.UUID.randomUUID().toString();
             BroadcastReceiver r = new BroadcastReceiver() {
                 @Override public void onReceive(Context ctx, Intent i) {
+                    if (!secret.equals(i.getStringExtra("secret"))) return;
                     int st = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
                     if (st == PackageInstaller.STATUS_PENDING_USER_ACTION) {
                         Intent confirm = i.getParcelableExtra(Intent.EXTRA_INTENT);
@@ -107,8 +114,8 @@ final class Updater {
                 }
             };
             if (Build.VERSION.SDK_INT >= 33) app.registerReceiver(r, new IntentFilter(ACTION), Context.RECEIVER_NOT_EXPORTED);
-            else app.registerReceiver(r, new IntentFilter(ACTION));
-            Intent back = new Intent(ACTION).setPackage(act.getPackageName());
+            else registerOpen(app, r);
+            Intent back = new Intent(ACTION).setPackage(act.getPackageName()).putExtra("secret", secret);
             int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
             s.commit(PendingIntent.getBroadcast(act, id, back, flags).getIntentSender());
         }

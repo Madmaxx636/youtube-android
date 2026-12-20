@@ -35,7 +35,7 @@ function draw(from) {
       info(s),
       h('div.sbar', h('i')));
     bind(el, s);
-    el.addEventListener('click', (e) => { if (e.target.closest('.srail,.sinfo')) return; if (E.video.paused) E.video.play(); else E.video.pause(); el.classList.toggle('paused', E.video.paused); });
+    el.addEventListener('click', (e) => { if (e.target.closest('.srail,.sinfo')) return; if (E.video.paused) E.video.play().catch(() => {}); else E.video.pause(); el.classList.toggle('paused', E.video.paused); });
     list.appendChild(el); io.observe(el);
   }
 }

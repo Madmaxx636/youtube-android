@@ -1166,6 +1166,7 @@ function pickTvFormats(sd, quality, c, perf = {}) {
   if (ac) { const a = audios.filter((f) => ac.test(codecOf(f))); if (a.length) audios = a; }
   const abr = perf.data ? Math.min(num(c.maxAudioBitrate) || 999, 96) : num(c.maxAudioBitrate);
   if (abr && abr < 999) { const a = audios.filter((f) => bps(f) / 1000 <= abr); if (a.length) audios = a; }
+  const playable = audios.filter((f) => /mp4a|opus/.test(codecOf(f))); if (playable.length) audios = playable;   // no Dolby (AC-3, E-AC-3): many players cannot decode it
   const stereo = audios.filter((f) => !f.audioChannels || f.audioChannels <= 2); if (stereo.length) audios = stereo;
   const audio = audios.slice().sort((a, b) => bps(b) - bps(a))[0] || null;
   if (quality === 'audio') return audio ? { audio } : null;

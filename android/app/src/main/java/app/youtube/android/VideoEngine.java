@@ -20,6 +20,10 @@ final class VideoEngine {
     interface Done { void result(String out, String error); }
 
     private static final long UPDATE_EVERY_MS = 24L * 3600 * 1000;
+    // The only options the page sends (see ytdlpStreams in backend.js), and the one kind of address it asks about.
+    private static final java.util.Set<String> PLAIN = new java.util.HashSet<>(java.util.Arrays.asList("-g", "--no-playlist"));
+    private static final java.util.Set<String> WITH_VALUE = new java.util.HashSet<>(java.util.Arrays.asList("-f", "-S", "--extractor-args"));
+    private static final java.util.regex.Pattern WATCH = java.util.regex.Pattern.compile("https://www\\.youtube\\.com/watch\\?v=[A-Za-z0-9_-]{11}");
     private final Context app;
     private final ExecutorService worker = Executors.newFixedThreadPool(2);
     private final ExecutorService starter = Executors.newSingleThreadExecutor();
@@ -57,18 +61,20 @@ final class VideoEngine {
                 waitUntilReady();
                 JSONArray a = new JSONArray(argsJson);
                 if (a.length() < 1) throw new IllegalArgumentException("No address.");
-                YoutubeDLRequest req = new YoutubeDLRequest(a.getString(a.length() - 1));
-                // The page only ever asks for addresses and subtitles: refuse options that could run programs, read or write files, or load other settings.
+                String address = a.getString(a.length() - 1);
+                if (!WATCH.matcher(address).matches()) throw new IllegalArgumentException("That is not a YouTube video address.");
+                YoutubeDLRequest req = new YoutubeDLRequest(address);
+                // The page only ever asks for stream addresses: only the options it uses are accepted (anything else could run programs,
+                // read or write files, or load other settings), and what follows an option that takes a value is that value.
                 for (int i = 0; i < a.length() - 1; i++) {
-                    String o = a.getString(i).toLowerCase(java.util.Locale.ROOT);
-                    if (o.startsWith("--exec") || o.startsWith("--plugin") || o.startsWith("--config") || o.startsWith("--batch") || o.startsWith("--load-info") || o.startsWith("--cookies")
-                            || o.startsWith("--paths") || o.startsWith("--output") || o.equals("-o") || o.equals("-a") || o.startsWith("--netrc") || o.startsWith("--proxy") || o.startsWith("--ffmpeg") || o.startsWith("--js-runtime") || o.startsWith("--cache-dir"))
-                        throw new IllegalArgumentException("That yt-dlp option is not allowed: " + a.getString(i));
+                    String o = a.getString(i);
+                    if (PLAIN.contains(o)) continue;
+                    if (WITH_VALUE.contains(o) && i + 1 < a.length() - 1) { i++; continue; }
+                    throw new IllegalArgumentException("That yt-dlp option is not allowed: " + o);
                 }
                 for (int i = 0; i < a.length() - 1; i++) {
                     String o = a.getString(i);
-                    if (o.startsWith("-") && i + 1 < a.length() - 1 && !a.getString(i + 1).startsWith("-")) { req.addOption(o, a.getString(i + 1)); i++; }
-                    else req.addOption(o);
+                    if (WITH_VALUE.contains(o)) { req.addOption(o, a.getString(++i)); } else req.addOption(o);
                 }
                 req.addOption("--no-warnings");
                 // yt-dlp keeps what it worked out about a player script (the slow part) in a cache folder; without a writable one it starts over every time.
