@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.2
 
 - Stream addresses are now tried once before the player gets them. YouTube sometimes hands out an address and then refuses it (HTTP 403), and an address from an old yt-dlp can serve only the first megabyte of the sound and the first few of the picture and then refuse the rest, so a first-bytes check always passes. The check asks for the last two bytes of each file. When yt-dlp's addresses are refused, the app asks another way: the other lookup (also tried the same way), then the plain 360p stream with sound from the tv_simply, android_vr, mweb and web_safari clients in turn, giving up on that search after 40 seconds. The 360p stream is announced on screen and remembered for two minutes only. If nothing works, the message says YouTube refused the addresses and that it often passes after a few minutes.
 - A video or song whose sound the player cannot decode ("no supported streams", for example a Dolby track) now asks for another sound format straight away, with the picture unchanged, instead of retrying the same address and then looking the video up again. This also covers Music, which plays sound alone. The format that failed is left out of the next lookup (yt-dlp, the signed-in TV lookup and the other lookup alike), up to four times for a video.
