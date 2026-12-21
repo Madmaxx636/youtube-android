@@ -37,8 +37,11 @@ function newAudio(src) {
 let audio = newAudio(), audioUrl = '', audioActive = false, audioGo = false, audioArm = null, loadSeq = 0, lastHardSeek = 0;
 export const state = { id: null, info: null, quality: 'auto', speed: 1, segments: [], cues: [], error: null, via: '' };
 const reconnects = { n: 0, t: 0, skip: [], timer: 0 };
+// Sound formats the player could not play for this video (their format numbers; the lookup leaves them out), and what the lookup picked.
+let avoidFor = null, audioAvoid = [], picked = {};
 
-function reconnect(why) {
+// sameSource: only the format is wrong, so the same way of finding the video is asked again at once, for another format.
+function reconnect(why, sameSource) {
   if (!state.id) return false;
   // (adapted from SmartTube) A stream that gives out in the last seconds is simply the end: reloading would start the video again.
   if (isFinite(video.duration) && video.duration > 30 && video.currentTime >= video.duration - 5) { log('failed at the very end', why); video.dispatchEvent(new Event('ended')); return false; }
@@ -46,10 +49,10 @@ function reconnect(why) {
   if (reconnects.n >= 4) { log('reconnect refused', why); return false; }
   reconnects.n++; reconnects.t = now; log('reconnect', why); emit('player:note', 'Reconnecting…');
   // When it never got going, or failed twice, find the video another way instead of asking the same source again.
-  if ((video.currentTime < 3 || reconnects.n >= 2) && state.via && !reconnects.skip.includes(state.via)) reconnects.skip.push(state.via);
+  if (!sameSource && (video.currentTime < 3 || reconnects.n >= 2) && state.via && !reconnects.skip.includes(state.via)) reconnects.skip.push(state.via);
   const id = state.id, start = video.currentTime || 0;
   clearTimeout(reconnects.timer);   // each further try waits longer, so a server asking to be left alone is
-  reconnects.timer = setTimeout(() => { if (state.id === id) load(id, { quality: state.quality, start, safe: reconnects.n >= 2 }).catch(() => {}); }, (reconnects.n - 1) * 1500);
+  reconnects.timer = setTimeout(() => { if (state.id === id) load(id, { quality: state.quality, start, safe: reconnects.n >= 2 }).catch(() => {}); }, sameSource ? 0 : (reconnects.n - 1) * 1500);
   return true;
 }
 function swapAudio(src, t) {
@@ -60,11 +63,22 @@ function swapAudio(src, t) {
   try { old.pause(); old.removeAttribute('src'); old.load(); } catch {}
   audioGo = false; audioArm = null; if (!video.paused) armAudio();
 }
+// "No supported streams": this format cannot be played here (a Dolby track, say), so the same address never will. Ask for another format.
+// `el` is the element that failed, `info` what the lookup said about its address. Returns true when another format is being asked for.
+function formatRefused(el, info) {
+  const e = el.error, msg = (e && e.message) || '';
+  if (!(e && e.code === 4 && /not.?supported|no supported streams/i.test(msg) && info?.itag && audioAvoid.length < 4)) return false;
+  if (!audioAvoid.includes(info.itag)) audioAvoid.push(info.itag);
+  return reconnect('sound format ' + info.itag + ' cannot be played', true);
+}
 const audioFix = { n: 0, t: 0 };
 function audioFailed(why) {
   if (!audioActive || !state.id) return;
   const now = Date.now(); if (now - audioFix.t > 60000) audioFix.n = 0;
-  audioFix.t = now; audioFix.n++; log('sound failed', why, audioFix.n);
+  audioFix.t = now; audioFix.n++;
+  const e = audio.error, ai = picked.audio;
+  log('sound failed', why, audioFix.n, e ? `[code ${e.code} ${(e.message || '').slice(0, 110)}]` : '', ai ? `(format ${ai.itag} ${ai.mime} from ${ai.client || '?'})` : '');
+  if (formatRefused(audio, ai)) return;
   if (audioFix.n <= 2) swapAudio(audioUrl, video.currentTime); else reconnect('sound: ' + why);
 }
 function syncAudio(hard) {
@@ -134,14 +148,18 @@ export async function load(id, o = {}) {
   const my = ++loadSeq; state.error = null;
   const perf = { data: !!setting('dataSaver'), power: !!setting('powerSaver') };
   if (reconnects.skip.length) perf.skip = reconnects.skip.slice();
+  if (avoidFor !== id) { avoidFor = id; audioAvoid = []; }
+  if (audioAvoid.length) perf.avoid = audioAvoid.slice();
   // a video saved on the phone plays from there (unless the files just failed to play)
   const kept = !o.safe && savedStream(id);
-  if (kept) { state.via = 'saved'; state.limited = false; await apply(kept, o.start || 0, o.autoplay !== false, my); return; }
+  if (kept) { state.via = 'saved'; state.limited = false; picked = {}; await apply(kept, o.start || 0, o.autoplay !== false, my); return; }
   let s;
   try { s = await api().stream(id, o.quality || state.quality || 'auto', false, !!o.safe, perf); }
   catch (e) { if (my === loadSeq) { state.error = e.message || String(e); emit('player:error', state.error); } return; }
   if (my !== loadSeq || state.id !== id) return;
-  state.via = s.via || ''; state.limited = !!s.limited;
+  state.via = s.via || ''; state.limited = !!s.limited; picked = s.info || {};
+  if (s.info) { const d = (x) => (x ? `${x.itag || '?'} ${x.mime || ''} ${x.client || ''}`.trim() : 'none'); log('stream: picture', d(s.info.video), '· sound', d(s.info.audio), '· via', s.via || 'ytdlp', audioAvoid.length ? '· avoiding ' + audioAvoid.join(' ') : ''); }
+  if (/^plain:/.test(s.via || '')) emit('player:note', 'YouTube refused the full-quality stream for this video, so it plays at 360p.');
   await apply(s, o.start || 0, o.autoplay !== false, my);
 }
 // Looks a video up ahead of opening it (the lookup takes a while on a phone). Quietly does nothing when saving data.
@@ -157,7 +175,12 @@ export function setBoost(db) {
   if (boostDb() && state.id) load(state.id, { quality: state.quality, start: video.currentTime || 0 }).catch(() => {});
 }
 export function setSpeed(s) { state.speed = s; video.playbackRate = s; if (setting('rememberSpeed')) import('./state.js').then((m) => m.setSetting('speed', s)); }
-video.addEventListener('error', () => { if (state.id && video.currentSrc) { log('video error', video.error && video.error.code); reconnect('video error'); } });
+video.addEventListener('error', () => {
+  if (!(state.id && video.currentSrc)) return;
+  const e = video.error; log('video error', e && e.code, e ? (e.message || '').slice(0, 110) : '');
+  if (!audioActive && picked.audio && !picked.video && formatRefused(video, picked.audio)) return;   // a sound-only stream (Music) that cannot be decoded
+  reconnect('video error');
+});
 
 // ---------- SponsorBlock ----------
 const SB = ['sponsor', 'selfpromo', 'interaction', 'intro', 'outro', 'preview', 'music_offtopic', 'filler'];

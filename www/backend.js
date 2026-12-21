@@ -2,6 +2,7 @@
 // and sends every network request through the native bridge so the browser's cross-origin rules do not get in the way.
 // Most of the code below is the desktop app's main process, kept as close to it as possible.
 import { Innertube, Constants, Utils, Platform, Player, YT } from './lib/youtubei.js';
+import { makeChecks, lineInfo } from './streamcheck.js';
 
 // The library logs the whole page objects it cannot read, and a browser keeps those alive for its console, which used up the page's memory.
 try { Utils.Log.setLevel(Utils.Log.Level.NONE); } catch {}
@@ -445,7 +446,8 @@ function streamFormat(quality, c, perf = {}) {
   const abr = abrCap && abrCap < 999 ? `[abr<=${abrCap}]` : '';
   const ac = acodecFilter(c.audioCodec) || PLAYABLE_AUDIO;   // the codec chosen in Settings, otherwise any the player can play
   const lf = audioLangFilter(c);
-  if (quality === 'audio') return [lf && `ba${lf}${ac}${STEREO}${abr}`, `ba${ac}${STEREO}${abr}`, `ba${ac}${abr}`, `ba${PLAYABLE_AUDIO}`, `ba${abr}`, 'ba'].filter(Boolean).filter((f, i, all) => all.indexOf(f) === i).join('/');
+  const no = (perf.avoid || []).map((i) => `[format_id!^=${i}]`).join('');   // sound formats the player already failed on for this video
+  if (quality === 'audio') return [lf && `ba${lf}${ac}${STEREO}${abr}${no}`, `ba${ac}${STEREO}${abr}${no}`, `ba${ac}${abr}${no}`, `ba${PLAYABLE_AUDIO}${no}`, `ba${abr}${no}`, `ba${no}`].filter(Boolean).filter((f, i, all) => all.indexOf(f) === i).join('/');
   let cap = quality === 'best' || quality === 'auto' ? 0 : num(quality) || 0; // 'auto' now means the highest the video offers
   // Data saver and power saving cap the picture size (and so prefer H.264 below, which most devices decode in hardware).
   const lim = Math.min(perf.data ? num(c.dataSaverRes) || 480 : Infinity, perf.power ? num(c.powerRes) || 720 : Infinity);
@@ -456,7 +458,7 @@ function streamFormat(quality, c, perf = {}) {
   // "auto" prefers H.264 up to 1080p (best hardware decoding); above that YouTube only offers VP9/AV1.
   const vc = c.codec === 'auto' ? (cap && cap <= 1080 ? vcodecFilter('avc1') : '') : vcodecFilter(c.codec);
   // strictest first; a plain combined stream comes before a sound the player cannot play (a picture without sound is the last resort)
-  return [lf && `bv*${h}${fps}${br}${vc}+ba${lf}${ac}${STEREO}${abr}`, `bv*${h}${fps}${br}${vc}+ba${ac}${STEREO}${abr}`, `bv*${h}${fps}${br}${vc}+ba${ac}${abr}`, `bv*${h}${fps}${br}+ba${PLAYABLE_AUDIO}${abr}`, `bv*${h}${fps}+ba${PLAYABLE_AUDIO}`, `bv*${h}+ba${PLAYABLE_AUDIO}`, `b${h}`, `bv*${h}+ba`].filter(Boolean).filter((f, i, all) => all.indexOf(f) === i).join('/');
+  return [lf && `bv*${h}${fps}${br}${vc}+ba${lf}${ac}${STEREO}${abr}${no}`, `bv*${h}${fps}${br}${vc}+ba${ac}${STEREO}${abr}${no}`, `bv*${h}${fps}${br}${vc}+ba${ac}${abr}${no}`, `bv*${h}${fps}${br}+ba${PLAYABLE_AUDIO}${abr}${no}`, `bv*${h}${fps}+ba${PLAYABLE_AUDIO}${no}`, `bv*${h}+ba${PLAYABLE_AUDIO}${no}`, `b${h}`, `bv*${h}+ba${no}`].filter(Boolean).filter((f, i, all) => all.indexOf(f) === i).join('/');
 }
 window.__yd = {};
 window.__ytdlpDone = (id, out, err) => { const p = window.__yd[id]; if (!p) return; delete window.__yd[id]; if (err) p.rej(new Error(err)); else p.res(out); };
@@ -465,9 +467,12 @@ const ytdlp = (args) => new Promise((res, rej) => {
   const id = Math.random().toString(36).slice(2); window.__yd[id] = { res, rej };
   window.AndroidBridge.ytdlp(id, JSON.stringify(args));
 });
+// Tries stream addresses before the player gets them, and finds the plain 360p stream when nothing else works (see streamcheck.js).
+const checks = makeChecks({ fetch: nativeFetch, ua: () => navigator.userAgent, ytdlp: (a) => ytdlp(a), log: (level, msg) => dlog(level, msg) });
 const ytdlpCache = new Map();
+const ytdlpForget = (id) => { for (const k of [...ytdlpCache.keys()]) if (k.startsWith(JSON.stringify([id]).slice(0, -1) + ',')) ytdlpCache.delete(k); };   // (the lookups of this video)
 async function ytdlpStreams(id, quality, perf) {
-  const c = cfg2(), q = quality || c.quality || 'auto', key = JSON.stringify([id, q, c.codec, c.fps, c.audioCodec, c.audioLang, c.maxVideoBitrate, c.maxAudioBitrate, !!perf?.data, !!perf?.power]);
+  const c = cfg2(), q = quality || c.quality || 'auto', key = JSON.stringify([id, q, c.codec, c.fps, c.audioCodec, c.audioLang, c.maxVideoBitrate, c.maxAudioBitrate, !!perf?.data, !!perf?.power, (perf?.avoid || []).join('.')]);
   const hit = ytdlpCache.get(key); if (hit && Date.now() - hit.at < 25 * 60 * 1000) return hit.v;
   const args = ['-g', '-f', streamFormat(q, c, perf || {}), ...(perf?.data || perf?.power ? [] : sortArgs(c)), '--no-playlist', `https://www.youtube.com/watch?v=${id}`];
   // Skipping yt-dlp's HLS lookup saves most of a second; the odd video that only has HLS is asked again the full way.
@@ -483,7 +488,7 @@ async function ytdlpStreams(id, quality, perf) {
 const cfg = () => store.read();
 const resolveCache2 = new Map();
 const heightOf = (q) => (q === 'auto' || !q ? 1080 : /^\d+$/.test(String(q)) ? +q : 1080);
-async function pickStreams(id, quality, clients) {
+async function pickStreams(id, quality, clients, avoid) {
   const yti = await innertube();
   let info = null, fallback = null, lastErr = null;
   const usable = (f) => f.url || f.signature_cipher || f.cipher;   // some entries come without an address (they cannot be played)
@@ -507,6 +512,7 @@ async function pickStreams(id, quality, clients) {
   const lang = (f) => f.language || f.audio_track?.id?.split('.')?.[0] || '';
   if (want && want !== 'original' && audios.some((f) => lang(f).startsWith(want))) aud = audios.filter((f) => lang(f).startsWith(want));
   else { const orig = audios.filter((f) => f.audio_track?.audio_is_default); if (orig.length) aud = orig; }
+  if (avoid?.length) { const a = aud.filter((f) => !avoid.map(String).includes(String(f.itag))); if (a.length) aud = a; }   // formats the player could not play
   const ac = cfg().audioCodec, opus = aud.filter((f) => /opus/.test(f.mime_type)), mp4a = aud.filter((f) => /mp4a/.test(f.mime_type));
   const pool = ac === 'opus' && opus.length ? opus : mp4a.length ? mp4a : aud;   // AAC plays everywhere unless Opus is asked for
   const bestAudio = pool.sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0))[0];
@@ -1168,6 +1174,7 @@ function pickTvFormats(sd, quality, c, perf = {}) {
   if (abr && abr < 999) { const a = audios.filter((f) => bps(f) / 1000 <= abr); if (a.length) audios = a; }
   const playable = audios.filter((f) => /mp4a|opus/.test(codecOf(f))); if (playable.length) audios = playable;   // no Dolby (AC-3, E-AC-3): many players cannot decode it
   const stereo = audios.filter((f) => !f.audioChannels || f.audioChannels <= 2); if (stereo.length) audios = stereo;
+  const avoid = (perf.avoid || []).map(String); if (avoid.length) { const a = audios.filter((f) => !avoid.includes(String(f.itag))); if (a.length) audios = a; }   // formats the player could not play
   const audio = audios.slice().sort((a, b) => bps(b) - bps(a))[0] || null;
   if (quality === 'audio') return audio ? { audio } : null;
   let cap = quality === 'best' || quality === 'auto' ? 0 : num(quality);
@@ -1235,7 +1242,7 @@ async function pumpStreamPrefetch() {
       const [id, q, perf] = prefetchStreamQ.shift();
       const key = id + '|' + q; if (resolveCache2.has(key)) continue;
       const t0 = Date.now();
-      try { await lookupStream(key, () => handlers['yt:stream-run'](id, q, false, false, perf)); console.log('[t] prepared ' + id + ' in ' + (Date.now() - t0) + ' ms'); } catch {}
+      try { await lookupStream(key, () => handlers['yt:stream-run'](id, q, false, false, { ...perf, quiet: true })); console.log('[t] prepared ' + id + ' in ' + (Date.now() - t0) + ' ms'); } catch {}
     }
   } finally { prefetchStreamBusy = false; }
 }
@@ -1467,22 +1474,45 @@ handlers['yt:stream-run'] = async (id, quality, forceProxy, safe, perf) => {
   checkId(id);
   const q = quality || cfg().quality || 'auto', key = id + '|' + q, hit = resolveCache2.get(key);
   const skip = new Set(perf?.skip || []);   // ways of finding this video that just failed to play it
-  if (hit && Date.now() - hit.at < 20 * 60 * 1000 && !skip.size) return hit.v;
-  let v = null;
+  if (hit && Date.now() - hit.at < 20 * 60 * 1000 && !skip.size && !perf?.avoid?.length) return hit.v;
+  let v = null, refused = null;
   const t0 = Date.now();
   // Signed in, the TV lookup answers in a fraction of a second (yt-dlp takes about 12 on a phone), so it goes first and yt-dlp is the fallback.
   if (acc.read().active && cfg().signinFallback !== false && !skip.has('signin')) { try { v = await tvStreams(id, q, perf); } catch (e) { tvState.last = { at: Date.now(), id, ok: false, err: String(e.message || e) }; console.log('[t] sign-in lookup failed: ' + String(e && e.message || e).slice(0, 200)); dlog('warn', 'sign-in lookup:', e); } }
-  if (!v && engineReady() && !skip.has('ytdlp')) { try { v = await ytdlpStreams(id, q, perf); if (v) v = { ...v, via: v.via || 'ytdlp' }; console.log('[t] yt-dlp ' + (v ? 'ok' : 'none') + ' in ' + (Date.now() - t0) + ' ms'); } catch (e) { console.log('[t] yt-dlp failed after ' + (Date.now() - t0) + ' ms: ' + (e && e.message || e)); dlog('warn', 'yt-dlp:', e); } } else if (!v) console.log('[t] yt-dlp engine not ready');
-  if (!v) v = await pickStreams(id, q);
-  resolveCache2.set(key, { v, at: Date.now() }); capMap(resolveCache2, 20);
+  if (!v && engineReady() && !skip.has('ytdlp')) { try { v = await ytdlpStreams(id, q, perf); if (v) v = { ...v, via: v.via || 'ytdlp' }; console.log('[t] yt-dlp ' + (v ? 'ok' : 'none') + ' in ' + (Date.now() - t0) + ' ms');
+    // The addresses are tried once before the player gets them: YouTube hands some out and then refuses them (or serves only the first part of the file).
+    if (v && (refused = await checks.vet(v))) { dlog('warn', `stream: YouTube refused part of the addresses it gave for ${id} (HTTP ${refused.status} for ${refused.what}); asking another way`); ytdlpForget(id); v = null; } } catch (e) { console.log('[t] yt-dlp failed after ' + (Date.now() - t0) + ' ms: ' + (e && e.message || e)); dlog('warn', 'yt-dlp:', e); } } else if (!v) console.log('[t] yt-dlp engine not ready');
+  // A look-ahead lookup (perf.quiet) leaves the other ways to the real request, which asks again, rather than spending a phone's time on them.
+  if (!v && refused && perf?.quiet) throw Object.assign(new Error('YouTube refused the addresses; the other ways are tried when the video is opened.'), { quiet: true });
+  let brief = false;
+  if (!v) {
+    // After a refusal (or when yt-dlp was set aside because it failed) the other lookup's addresses are tried as well, and the plain 360p stream is the last way.
+    const trouble = (refused || skip.size) && engineReady();
+    let p = null, pickErr = null;
+    try { p = await pickStreams(id, q, undefined, perf?.avoid); } catch (e) { pickErr = e; if (!trouble) throw e; }
+    const bad = p && trouble ? await checks.vet(p) : null;
+    if (bad) dlog('warn', `stream: the other lookup's addresses for ${id} are refused too (HTTP ${bad.status} for ${bad.what})`);
+    if (p && !bad) v = p;
+    else {
+      const plain = await checks.plainStream(id);
+      if (plain) { v = plain; brief = true; }
+      else if (p) v = p;   // nothing else works: the first part of the file plays, as it always did
+      else throw refused ? new Error('YouTube refused the stream addresses for this video, and no other way of asking worked either. This often passes after a few minutes.') : pickErr;
+    }
+  }
+  if (!v.info) v.info = { ...(v.video ? { video: lineInfo(v.video) } : {}), ...(v.audio ? { audio: lineInfo(v.audio) } : {}) };
+  // a plain 360p stream is remembered for two minutes only: the refusal may be over by the time the video is opened again
+  resolveCache2.set(key, { v, at: Date.now() - (brief ? 18 * 60 * 1000 : 0) }); capMap(resolveCache2, 20);
   return v;
 };
 handlers['yt:stream'] = async (id, quality, forceProxy, safe, perf) => {
   checkId(id);
   const key = id + '|' + (quality || cfg().quality || 'auto'), hit = resolveCache2.get(key);
-  if (perf?.skip?.length) { resolveCache2.delete(key); return handlers['yt:stream-run'](id, quality, forceProxy, safe, perf); }
+  if (perf?.skip?.length || perf?.avoid?.length) { resolveCache2.delete(key); return handlers['yt:stream-run'](id, quality, forceProxy, safe, perf); }
   if (hit && Date.now() - hit.at < 20 * 60 * 1000) return hit.v;
   streamFg++;
-  try { return await lookupStream(key, () => handlers['yt:stream-run'](id, quality, forceProxy, safe, perf)); } finally { streamFg--; }
+  try { return await lookupStream(key, () => handlers['yt:stream-run'](id, quality, forceProxy, safe, perf)); }
+  catch (e) { if (e && e.quiet) return handlers['yt:stream-run'](id, quality, forceProxy, safe, perf); throw e; }   // (it joined a look-ahead lookup that left the other ways undone)
+  finally { streamFg--; }
 };
 if (/test/.test((window.AndroidBridge && AndroidBridge.version && AndroidBridge.version()) || '')) window.__tv = { tvPlayer, evalSandbox, tvEnv };   // test rig only

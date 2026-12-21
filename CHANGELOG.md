@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Stream addresses are now tried once before the player gets them. YouTube sometimes hands out an address and then refuses it (HTTP 403), and an address from an old yt-dlp can serve only the first megabyte of the sound and the first few of the picture and then refuse the rest, so a first-bytes check always passes. The check asks for the last two bytes of each file. When yt-dlp's addresses are refused, the app asks another way: the other lookup (also tried the same way), then the plain 360p stream with sound from the tv_simply, android_vr, mweb and web_safari clients in turn, giving up on that search after 40 seconds. The 360p stream is announced on screen and remembered for two minutes only. If nothing works, the message says YouTube refused the addresses and that it often passes after a few minutes.
+- A video or song whose sound the player cannot decode ("no supported streams", for example a Dolby track) now asks for another sound format straight away, with the picture unchanged, instead of retrying the same address and then looking the video up again. This also covers Music, which plays sound alone. The format that failed is left out of the next lookup (yt-dlp, the signed-in TV lookup and the other lookup alike), up to four times for a video.
+- Look-ahead lookups (the next video, the first videos of a list) check their addresses too, but leave the other ways to the real request instead of spending a phone's time on them.
+- The log lines for playback (adb logcat) now name the format picked for the picture and the sound and say why the player refused one; a refused address is a warning in the app's log, naming its format, kind and YouTube client.
+- Internal: the check lives in its own file (`www/streamcheck.js`) with tests (`tools/rig/streamcheck.test.mjs`), and the test rig can run a real yt-dlp (`RIG_YTDLP`) so the whole lookup can be tried on a computer.
+
 ## 0.8.1
 
 - The sound pick now skips Dolby tracks (AC-3 and E-AC-3) and prefers stereo AAC or Opus, in the yt-dlp lookup and in the signed-in TV lookup. For videos with surround sound YouTube offers those at the highest bitrate, and picking by bitrate chose them; on the desktop app that left videos without any sound. It has not been seen failing on the phone, but a player that cannot decode Dolby would fail the same way. A sound format set in Settings still wins.

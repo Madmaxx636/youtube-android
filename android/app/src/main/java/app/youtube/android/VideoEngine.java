@@ -20,7 +20,7 @@ final class VideoEngine {
     interface Done { void result(String out, String error); }
 
     private static final long UPDATE_EVERY_MS = 24L * 3600 * 1000;
-    // The only options the page sends (see ytdlpStreams in backend.js), and the one kind of address it asks about.
+    // The only options the page sends (see ytdlpStreams in backend.js and plainStream in streamcheck.js), and the one kind of address it asks about.
     private static final java.util.Set<String> PLAIN = new java.util.HashSet<>(java.util.Arrays.asList("-g", "--no-playlist"));
     private static final java.util.Set<String> WITH_VALUE = new java.util.HashSet<>(java.util.Arrays.asList("-f", "-S", "--extractor-args"));
     private static final java.util.regex.Pattern WATCH = java.util.regex.Pattern.compile("https://www\\.youtube\\.com/watch\\?v=[A-Za-z0-9_-]{11}");
