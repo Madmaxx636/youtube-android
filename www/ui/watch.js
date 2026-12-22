@@ -270,7 +270,7 @@ function setCaptions(on) { if (!on || !info) return; const t = (info.captionTrac
 
 // ---------- the page below the player ----------
 function renderShell() {
-  wd.replaceChildren(h('div.w-main', h('div.w-title', h('h1', cur.title || ' ')), h('div.w-sub', [cur.views, cur.published].filter(Boolean).join('  ') || ' '),
+  wd.replaceChildren(h('div.w-main', h('div.w-title', h('h1', cur.title || ' ')), h('div.w-sub', cur.views || ' '),
     h('div.w-ch', avatar(cur.channelThumb, cur.channel, 'av', cur.channelId), h('div.w-chn', { onclick: () => cur && cur.channelId && app.openChannel(cur.channelId) }, h('b', cur.channel || ' '), h('span', ' ')))));
   wd.scrollTop = 0; drawTitle();
 }
@@ -282,6 +282,11 @@ function paintDl(b) {
   return b;
 }
 watchSaved((id) => { const b = cur && cur.id === id && wd && wd.querySelector('.act.dl'); if (b) paintDl(b); });
+// The upload date as YouTube sets it out: day and month large, the year under it ("Nov 10" over "2014").
+function dateStat(date) {
+  const m = /(\d{1,2} [^\s,]+|[^\s,]+ \d{1,2}),? (\d{4})$/.exec(date || '');   // ("Streamed live on Jul 12, 2022" shows its date too)
+  return h('div', h('b', m ? m[1] : date || '—'), h('span', m ? m[2] : ''));
+}
 function renderDetails() {
   if (!info || !cur) return;
   const likes = num(info.likes), views = info.views ? fmtCount(+info.views) + ' views' : cur.views;
@@ -296,7 +301,7 @@ function renderDetails() {
     h('button.act', { style: place('acts', 'clip'), onclick: () => toast('Clips are not available in this app') }, ic('clip'), h('span', 'Clip')));
   const sections = [
     h('div.w-title', { onclick: openDescription }, h('h1', info.title || cur.title)),
-    h('div.w-sub', { onclick: openDescription }, [views, info.published ? (info.relative || info.published) : cur.published].filter(Boolean).join('  '), tags ? '  ' + tags : '', h('b', '  …more')),
+    h('div.w-sub', { onclick: openDescription }, [views, info.published || info.relative || cur.published].filter(Boolean).join('  '), tags ? '  ' + tags : '', h('b', '  …more')),
     h('div.w-ch', { }, avatar(info.channelThumb || cur.channelThumb, info.channel || cur.channel, 'av', info.channelId || cur.channelId), h('div.w-chn', { onclick: () => app.openChannel(info.channelId || cur.channelId) }, h('b', info.channel || cur.channel), h('span', info.subs || ' ')), subBtn),
     actions, playlistTeaser(), chatTeaser(), commentsTeaser(), relatedBlock()];
   wd.replaceChildren(h('div.w-main', ...sections.slice(0, 6)), sections[6]);
@@ -361,7 +366,7 @@ function openDescription() {
   const body = h('div.desc',
     h('h1', info.title),
     h('div.d-ch', avatar(info.channelThumb, info.channel, 'av', info.channelId), h('div', h('b', info.channel), h('span', info.subs || ''))),
-    h('div.d-stats', h('div', h('b', num(info.likes) || '—'), h('span', 'Likes')), h('div', h('b', info.views ? fmtCount(+info.views) : '—'), h('span', 'Views')), h('div', h('b', info.relative || info.published || '—'), h('span', ''))),
+    h('div.d-stats', h('div', h('b', num(info.likes) || '—'), h('span', 'Likes')), h('div', h('b', info.views ? fmtCount(+info.views) : String(cur.views || '').replace(/\s*views?$/i, '') || '—'), h('span', 'Views')), dateStat(info.published || info.relative)),
     info.chapters && info.chapters.length ? h('div.d-chap', h('h3', 'Chapters'), info.chapters.map((c) => h('button.chap', { onclick: () => { video.currentTime = c.t; s.close(); } }, h('b', fmtDur(c.t)), h('span', c.title)))) : null,
     (info.captionTracks || []).length ? h('button.pill.d-tr', { onclick: () => { s.close(); setTimeout(openTranscript, 60); } }, ic('cc'), 'Show transcript') : null,
     h('div.d-text', linkify(info.description || 'No description.')));

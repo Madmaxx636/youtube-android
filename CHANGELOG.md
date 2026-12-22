@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The description shows the date a video was uploaded ("Nov 10, 2014") in place of "12 years ago", both under the title and in the description sheet.
+- Fixed: with a resolution limit such as the 1080p that new installs start on, vertical videos such as Shorts were held to a much lower one (1080p gave 480p). The limit now goes by the shorter side.
+- Fixed: when YouTube refused the anonymous player, the description, channel name and view count came up empty.
 - Fixed: suggested videos showed no view count. YouTube now sends it without the word "views", which the app relied on.
 
 ## 0.8.2
