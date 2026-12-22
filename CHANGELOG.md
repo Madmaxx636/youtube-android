@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.3
 
 - The description shows the date a video was uploaded ("Nov 10, 2014") in place of "12 years ago", both under the title and in the description sheet.
 - Fixed: with a resolution limit such as the 1080p that new installs start on, vertical videos such as Shorts were held to a much lower one (1080p gave 480p). The limit now goes by the shorter side.
