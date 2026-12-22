@@ -249,7 +249,11 @@ function collectVideos(nodes, out = []) {
       const isDate = (p) => /\bago\b|^(streamed|premiered|scheduled)/i.test(p);
       const isViews = (p) => /\b(views?|watching|waiting)\b/i.test(p);
       const published = parts.find(isDate) || '';
-      const views = parts.find(isViews) || '';
+      // Related videos send the count bare ("277K"), with no word to go by. It sits in the same row as the date, which keeps a
+      // channel whose name is a number from being taken for one.
+      const dateRow = rows.map((r) => (r.metadata_parts || []).map((p) => txt(p.text))).find((r) => r.some(isDate)) || [];
+      const bare = dateRow.find((p) => /^\d+(\.\d+)?[KMB]?$/.test(p));
+      const views = parts.find(isViews) || (bare ? bare + ' views' : '');
       const channel = parts.find((p) => p !== published && p !== views) || '';
       let duration = '';
       try {

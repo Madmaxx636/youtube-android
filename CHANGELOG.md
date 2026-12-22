@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: suggested videos showed no view count. YouTube now sends it without the word "views", which the app relied on.
+
 ## 0.8.2
 
 - Stream addresses are now tried once before the player gets them. YouTube sometimes hands out an address and then refuses it (HTTP 403), and an address from an old yt-dlp can serve only the first megabyte of the sound and the first few of the picture and then refuse the rest, so a first-bytes check always passes. The check asks for the last two bytes of each file. When yt-dlp's addresses are refused, the app asks another way: the other lookup (also tried the same way), then the plain 360p stream with sound from the tv_simply, android_vr, mweb and web_safari clients in turn, giving up on that search after 40 seconds. The 360p stream is announced on screen and remembered for two minutes only. If nothing works, the message says YouTube refused the addresses and that it often passes after a few minutes.
