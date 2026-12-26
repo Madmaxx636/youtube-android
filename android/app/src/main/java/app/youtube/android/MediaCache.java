@@ -6,9 +6,11 @@ import java.io.InputStream;
 import java.io.RandomAccessFile;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -44,8 +46,23 @@ final class MediaCache {
         c = new MediaCache(dir, key, url, ua, total, durationSec);
         all.put(key, c);
         Iterator<Map.Entry<String, MediaCache>> it = all.entrySet().iterator();
-        while (all.size() > 4 && it.hasNext()) { Map.Entry<String, MediaCache> e = it.next(); if (e.getValue() != c) { e.getValue().close(); it.remove(); } }
+        List<MediaCache> old = new ArrayList<>();
+        while (all.size() > 4 && it.hasNext()) { Map.Entry<String, MediaCache> e = it.next(); if (e.getValue() != c) { old.add(e.getValue()); it.remove(); } }
+        retire(old);
         return c;
+    }
+
+    /** Closes every cache and deletes its file, which gives back the space (up to a few hundred MB). */
+    static synchronized void closeAll() {
+        retire(new ArrayList<>(all.values()));
+        all.clear();
+    }
+
+    /** Closing waits for a piece that is on its way from the network, so it is not done on the caller's thread. */
+    private static void retire(final List<MediaCache> caches) {
+        if (caches.isEmpty()) return;
+        for (MediaCache c : caches) c.dead = true;
+        new Thread(() -> { for (MediaCache c : caches) c.close(); }, "media-close").start();
     }
 
     static void clearFolder(File dir) { File[] l = dir.listFiles(); if (l != null) for (File f : l) f.delete(); }
@@ -65,7 +82,7 @@ final class MediaCache {
 
     void close() {
         dead = true;
-        synchronized (lock) { try { raf.close(); } catch (IOException ignored) { } file.delete(); }
+        synchronized (lock) { try { raf.close(); } catch (IOException ignored) { } file.delete(); lock.notifyAll(); }
     }
 
     private int blockCount() { return (int) ((total + BLOCK - 1) / BLOCK); }
@@ -73,7 +90,7 @@ final class MediaCache {
     double ahead() {
         long pos = readPos;
         int b = (int) (pos / BLOCK), n = blockCount(), e;
-        synchronized (lock) { e = have.nextClearBit(b); }
+        synchronized (have) { e = have.nextClearBit(b); }
         long endByte = Math.min(total, (long) e * BLOCK);
         return Math.max(0, (endByte - pos) / bps);
     }
@@ -99,15 +116,21 @@ final class MediaCache {
     /** Fetches blocks [first, first+count) that are missing (the caller holds the lock). */
     private boolean fill(int first, int count) throws IOException {
         long a = (long) first * BLOCK, b = Math.min(total, a + (long) count * BLOCK) - 1;
-        byte[] d = fetch(url, ua, a, b);
+        return store(first, count, fetch(url, ua, a, b));
+    }
+
+    /** Writes what arrived for blocks [first, first+count) and marks the whole ones (the caller holds the lock). */
+    private boolean store(int first, int count, byte[] d) throws IOException {
         if (d == null) return false;
+        long a = (long) first * BLOCK;
         raf.seek(a); raf.write(d);
         long end = a + d.length;
-        for (int i = first; i < first + count && i < blockCount(); i++) { long be = Math.min(total, (long) (i + 1) * BLOCK); if (be <= end && !have.get(i)) { have.set(i); stored += be - (long) i * BLOCK; } }
-        return true;
+        for (int i = first; i < first + count && i < blockCount(); i++) { long be = Math.min(total, (long) (i + 1) * BLOCK); if (be <= end && !have.get(i)) { synchronized (have) { have.set(i); } stored += be - (long) i * BLOCK; } }
+        return have.get(first);   // a refusal, or an answer too short to fill even the first block, is a failure
     }
 
     private boolean firstFetch = true;
+    private int comingFrom = 0, comingTo = 0;   // the blocks the read-ahead is fetching right now (guarded by lock)
 
     /** Reads up to len bytes at pos (at most to the end of the block); fetches what is missing. */
     int read(long pos, byte[] out, int off, int len) throws IOException {
@@ -115,6 +138,10 @@ final class MediaCache {
         readPos = pos; lastRead = System.currentTimeMillis();
         int blk = (int) (pos / BLOCK);
         synchronized (lock) {
+            // the read-ahead is already bringing this block: wait for it rather than asking the server twice
+            for (int waited = 0; !dead && !have.get(blk) && blk >= comingFrom && blk < comingTo && waited < 60; waited++) {
+                try { lock.wait(500); } catch (InterruptedException e) { throw new java.io.InterruptedIOException(); }
+            }
             if (dead) throw new IOException("closed");
             for (int tries = 0; !have.get(blk); tries++) {
                 int run = 1; if (!firstFetch) { while (run < 4 && !have.get(blk + run) && blk + run < blockCount()) run++; } else run = 2;
@@ -140,12 +167,24 @@ final class MediaCache {
                     long pos = readPos, limit = Math.min(total, pos + aheadBytes);
                     int b = (int) (pos / BLOCK), lastB = (int) ((limit + BLOCK - 1) / BLOCK);
                     boolean did = false;
+                    int m, run = 1;
                     synchronized (lock) {
                         if (dead) return;
-                        int m = have.nextClearBit(b);
-                        if (m < lastB && m < blockCount() && stored < FILE_MAX) {
-                            int run = 1; while (run < 4 && m + run < blockCount() && !have.get(m + run)) run++;
-                            if (fill(m, run)) { did = true; prefetchFails = 0; } else prefetchFails++;
+                        m = have.nextClearBit(b);
+                        if (m >= lastB || m >= blockCount() || stored >= FILE_MAX) m = -1;
+                        else {
+                            while (run < 4 && m + run < blockCount() && !have.get(m + run)) run++;
+                            comingFrom = m; comingTo = m + run;
+                        }
+                    }
+                    if (m >= 0) {   // fetched without the lock: what is already on disk can be read meanwhile
+                        long a = (long) m * BLOCK, z = Math.min(total, a + (long) run * BLOCK) - 1;
+                        byte[] d = fetch(url, ua, a, z);
+                        synchronized (lock) {
+                            comingFrom = comingTo = 0;
+                            lock.notifyAll();
+                            if (dead) return;
+                            if (store(m, run, d)) { did = true; prefetchFails = 0; } else prefetchFails++;
                         }
                     }
                     if (prefetchFails >= 4) { Thread.sleep(20000); prefetchFails = 2; }   // refused too often (YouTube may not like being read this far ahead): back off

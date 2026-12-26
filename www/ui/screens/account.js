@@ -1,17 +1,19 @@
 // Signing in (the code shown on screen is typed at google.com/device), the account list and the bug report.
-import { h, ic, avatar } from '../dom.js';
+import { h } from '../dom.js';
 import { app } from '../app.js';
 import { S, refreshAccount } from '../state.js';
-import { sheet, menu, toast, dialog } from '../overlay.js';
+import { sheet, menu, toast } from '../overlay.js';
 
 export function signIn(msg) {
   let body = h('div.login', h('p', msg || 'Sign in to sync your subscriptions, history and playlists.'), h('p.hint2', 'You sign in on google.com/device with a code, so your password never goes through this app.'), h('button.pill.pri', { onclick: begin }, 'Continue'));
-  const s = sheet({ title: 'Sign in', body: h('div', body), onClose: () => window.api.authCancel() });
+  let off = null;
+  const s = sheet({ title: 'Sign in', body: h('div', body), onClose: () => { off?.(); off = null; window.api.authCancel(); } });
   const box = s.body;
   function show(...n) { box.replaceChildren(h('div.login', ...n)); }
   async function begin() {
     show(h('p', 'Getting a code…'));
-    const off = window.api.onAuth((m) => {
+    off?.();
+    off = window.api.onAuth((m) => {
       if (m.state === 'pending') show(h('p', 'On any device, open'), h('b.url', m.url.replace('https://', '')), h('p', 'and enter this code:'), h('div.code', m.code),
         h('button.pill.pri', { onclick: () => { try { window.AndroidBridge.copy(m.code); window.AndroidBridge.openExternal(m.url); } catch {} } }, 'Copy code and open'), h('p.hint2', 'This page waits until you finish.'));
       else if (m.state === 'done') { s.close(); refreshAccount().then(() => toast('Signed in')); }

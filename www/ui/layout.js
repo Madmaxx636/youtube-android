@@ -1,6 +1,6 @@
 // Which order the tabs and buttons are in. The choice is saved as { group: [ids in order] }; the elements take their place from CSS variables
 // (--o-<group>-<position in the default order>), so changing the order moves them at once without rebuilding any page.
-import { S, setting } from './state.js';
+import { setting } from './state.js';
 
 export const CHIPS = ['Music', 'Gaming', 'Live', 'News', 'Podcasts', 'Cooking', 'Technology', 'Sports', 'Movies', 'Comedy', 'Science', 'Travel', 'Fitness', 'Art', 'Cars'];
 export const GROUPS = {

@@ -5,7 +5,6 @@ export const $ = (s, r = document) => r.querySelector(s);
 export const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 export const ic = icon;
 export { icon };
-export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 const SKIP = new Set([null, undefined, false, true]);
@@ -53,7 +52,6 @@ export function fmtCount(n) {
   const f = (x, u) => { const r = x < 10 ? Math.round(x * 10) / 10 : Math.round(x); return (r >= 1000 ? 1 : r) + (r >= 1000 ? { K: 'M', M: 'B' }[u] || u : u); };
   return n < 1e6 ? f(n / 1e3, 'K') : n < 1e9 ? f(n / 1e6, 'M') : f(n / 1e9, 'B');
 }
-export const fmtViews = (n) => { const c = fmtCount(n); return c ? c + ' views' : ''; };
 export function dateText(s) { try { const d = new Date(s); if (!isNaN(d)) return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }); } catch {} return String(s || ''); }
 
 // storage for the interface itself (the backend keeps the account and the settings)

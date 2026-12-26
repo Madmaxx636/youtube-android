@@ -1,9 +1,8 @@
-import { h } from './dom.js';
 import { app } from './app.js';
 import { applyLayout } from './layout.js';
 import { videoMenu } from './videomenu.js';
 import * as updates from './updates.js';
-import { S, loadState, applyTheme, measure, on, queue } from './state.js';
+import { S, loadState, applyTheme, measure, on } from './state.js';
 import * as nav from './nav.js';
 import * as ov from './overlay.js';
 import { createHome } from './screens/home.js';
@@ -19,10 +18,10 @@ import { createSubs, createYou, openPlaylist, openChannel, openNotifications, op
 export async function start() {
   const root = document.getElementById('app');
   await loadState(); applyLayout();
-  readAhead(); applyTheme(); measure();
+  applyTheme(); measure();
   window.addEventListener('resize', measure);
   // focusing a text box must not slide the fixed layout up: keep the frame itself from scrolling
-  for (const el of [root, document.body, document.documentElement, document.getElementById('pages')]) el && el.addEventListener('scroll', () => { if (el.scrollTop) el.scrollTop = 0; }, { passive: true });
+  for (const el of [document.body, document.documentElement]) el.addEventListener('scroll', () => { if (el.scrollTop) el.scrollTop = 0; }, { passive: true });
   nav.mount(root);
   for (const el of [root, document.getElementById('pages')]) el.addEventListener('scroll', () => { if (el.scrollTop) el.scrollTop = 0; }, { passive: true });
   Object.assign(app, {
@@ -44,7 +43,7 @@ export async function start() {
   watch.init();
   music.init();
   updates.init();
-  window.__app = app; import('./engine.js').then((E) => (window.__E = E));
+  window.__app = app; window.__E = E;
   window.__ui = { back: () => (music.active() ? music.back() : nav.back()), openVideoId: (id) => app.openVideoId(id), wantsPip: () => !!(S.settings.pip && !music.active() && app.watchState && app.watchState().mode === 'full' && !E.video.paused) };
   // The shell must decide at the moment you leave the app, so tell it ahead of time whether a picture-in-picture window is wanted.
   let pipSent = null;

@@ -54,10 +54,11 @@ Needs JDK 17 or 21 (a full JDK with `javac`) and the Android SDK (platform 35, b
 
 ```bash
 cd android
-./gradlew assembleDebug        # app/build/outputs/apk/debug/app-debug.apk
+./gradlew assembleRelease      # app/build/outputs/apk/release/app-release.apk (what releases ship)
+./gradlew assembleDebug        # app/build/outputs/apk/debug/app-debug.apk (for testing: DevTools can attach to it)
 ```
 
-A release build is signed with a key read from `~/.youtube-android-keystore/keystore.properties` (never committed).
+A release build is signed with a key read from `~/.youtube-android-keystore/keystore.properties` (never committed) if there is one, and otherwise with the debug key, so that it installs over earlier versions.
 
 ## Android Auto
 

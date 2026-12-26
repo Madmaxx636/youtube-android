@@ -269,7 +269,7 @@ function refreshDownloads() {
   clearTimeout(dlRefreshT);
   dlRefreshT = setTimeout(() => {
     const lib = M.roots.library; if (lib && lib.chip === 'downloads') lib.draw();
-    for (const f of dlWatchers) f();
+    if (root) for (const b of root.querySelectorAll('.mdlbtn')) b.paint();
     // rows already on screen get (or lose) their small "downloaded" mark
     if (root) for (const r of root.querySelectorAll('.mrow[data-id]')) {
       const has = DL.items.has(r.dataset.id), mark = r.querySelector('svg.mdl'), sub = r.querySelector('.mtx span');
@@ -277,7 +277,6 @@ function refreshDownloads() {
     }
   }, 120);
 }
-const dlWatchers = new Set();
 const offlineUrl = (id) => { const m = DL.items.get(id); return m && m.file ? 'https://appassets.androidplatform.net/offline/' + m.file : ''; };
 
 // ---------- Home ----------
@@ -461,9 +460,9 @@ function heroFill(x, a, tracks, it, o = {}) {
   const pl = a.playlistId || (it.kind === 'playlist' ? it.id : '');
   const own = !!o.own;
   const saveBtn = pl && !own && it.id !== 'LM' ? h('button.mround', { 'aria-label': 'Save to library', onclick: async () => { const yes = !saved.has(pl); if (await toggleSave({ ...it, playlistId: pl }, yes)) saveBtn.replaceChildren(ic(saved.has(pl) ? 'bookmarkOn' : 'bookmark')); } }, ic(saved.has(pl) ? 'bookmarkOn' : 'bookmark')) : null;
-  const dlBtn = h('button.mround', { 'aria-label': 'Download', onclick: () => (tracks.every((t) => DL.items.has(t.id)) ? toast('Already downloaded') : download(tracks)) });
+  const dlBtn = h('button.mround.mdlbtn', { 'aria-label': 'Download', onclick: () => (tracks.every((t) => DL.items.has(t.id)) ? toast('Already downloaded') : download(tracks)) });
   const paintDl = () => { const all = tracks.length && tracks.every((t) => DL.items.has(t.id)), some = tracks.some((t) => t.id in DL.active); dlBtn.replaceChildren(ic(all ? 'downloadDone' : 'download')); dlBtn.classList.toggle('busy', some); };
-  paintDl(); dlWatchers.add(paintDl);
+  dlBtn.paint = paintDl; paintDl();
   x.acts.replaceChildren(...[dlBtn, saveBtn, h('button.mround', { 'aria-label': 'Share', onclick: () => share(pl ? 'https://music.youtube.com/playlist?list=' + pl : 'https://music.youtube.com/browse/' + it.id) }, ic('share'))].filter(Boolean));
   x.right.replaceChildren(...[o.shuffle ? h('button.mib', { 'aria-label': 'Shuffle', onclick: () => shufflePlay(tracks, a.title) }, ic('shuffle')) : null,
     h('button.mbigplay', { 'aria-label': 'Play', onclick: () => tracks.length && playList(tracks, 0, a.title || it.title) }, ic('play'))].filter(Boolean));
@@ -813,6 +812,3 @@ export function init() {
     play: () => E.video.play().catch(() => {}),
   });
 }
-// (used by links from the rest of the app and by the test rig)
-export function openItem(it) { if (!M.on) enter(); open(it); }
-export function showNowPlaying() { openNow(); }

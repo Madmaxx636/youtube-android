@@ -1,6 +1,6 @@
 import { h, ic, debounce } from '../dom.js';
 import { app } from '../app.js';
-import { S, searches } from '../state.js';
+import { searches } from '../state.js';
 import { page, push, pop } from '../nav.js';
 import { Feed, chips } from '../cards.js';
 import { menu, sheet } from '../overlay.js';

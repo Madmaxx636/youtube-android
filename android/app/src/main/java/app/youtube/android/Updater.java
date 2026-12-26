@@ -76,7 +76,7 @@ final class Updater {
                 install(apk);
             } catch (Exception e) {
                 say("error", String.valueOf(e.getMessage()), -1);
-            } finally { busy = false; }
+            } finally { apk.delete(); busy = false; }   // Android keeps its own copy of what it installs
         }, "updater").start();
     }
 

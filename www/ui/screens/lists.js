@@ -1,9 +1,9 @@
 // Subscriptions, You, history, playlists, channels, notifications and Explore.
-import { h, ic, avatar, fmtDur, linkify } from '../dom.js';
+import { h, ic, avatar, linkify } from '../dom.js';
 import { app } from '../app.js';
 import { S, on, localHistory, ensureSubs } from '../state.js';
 import { page, push, pop } from '../nav.js';
-import { Feed, chips, videoCard, sharpImg, playlistCard, shortCard, emptyState, skeletons, meta , renderItem } from '../cards.js';
+import { Feed, dropFeeds, videoCard, sharpImg, playlistCard, emptyState, skeletons, renderItem } from '../cards.js';
 import { topBar } from './home.js';
 import { menu, toast, sheet, dialog, confirmDialog } from '../overlay.js';
 import { savedList, downloading, watchSaved } from '../offline.js';
@@ -17,7 +17,7 @@ export function createSubs() {
   const p = page({ tab: 'subs', cls: 'subs', onRefresh: () => build(true) });
   const hdr = h('header.hdr', topBar()); p.scroller.insertBefore(hdr, p.body); p.hdr = hdr;
   async function build(force) {
-    p.body.replaceChildren();
+    dropFeeds(p.body); p.body.replaceChildren();
     if (!S.signedIn) { p.body.appendChild(signInPrompt("Don't miss new videos", 'Sign in to see updates from your favourite YouTube channels')); return; }
     if (force) S.subsLoaded = false, S.subsData = null;
     const strip = h('div.strip'), feedHost = h('div');
@@ -78,6 +78,7 @@ export function openDownloads() {
     if (!box.childElementCount) box.appendChild(h('div.empty', h('h2', 'No downloads'), h('p', 'Choose Download under a video to watch it without a connection.')));
   };
   const stop = watchSaved(() => (p.el.isConnected ? draw() : stop()));
+  p.destroy = stop;
   draw(); push(p);
 }
 export function openHistory() {
@@ -136,10 +137,10 @@ export function openChannel(id) {
       h('div.ch-row', avatar(c.avatar, c.name, 'av huge'), h('div.ch-t', h('h1', c.name), h('p.meta', [c.handle, c.subs, c.videosCount].filter(Boolean).join(' · ')))),
       c.description ? h('button.ch-desc', { onclick: () => showTab('About') }, h('span', c.description.split('\n')[0]), ic('right')) : null, h('div.ch-sub', sub));
     p.body.replaceChildren(head, tabs, content);
-    const names = c.tabs.filter((t) => t !== 'Live' || true);
+    const names = c.tabs;
     let cur = '', feed = null;
     function showTab(t) {
-      cur = t; tabs.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.textContent === t)); content.replaceChildren();
+      cur = t; tabs.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.textContent === t)); dropFeeds(content); content.replaceChildren();
       if (t === 'About') return about(content, c);
       if (t === 'Posts') return posts(content, c);
       feed = new Feed(p.scroller, { load: () => chanTab(id, t), loadMore: (m) => chanMore(m, t), skeletons: 2, empty: emptyState('Nothing here yet') });

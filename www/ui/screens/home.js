@@ -1,6 +1,6 @@
 import { h, ic } from '../dom.js';
 import { app } from '../app.js';
-import { S, on } from '../state.js';
+import { on } from '../state.js';
 import { page } from '../nav.js';
 import { Feed, chips } from '../cards.js';
 import { place, CHIPS as ALL_CHIPS } from '../layout.js';

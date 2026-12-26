@@ -1,9 +1,9 @@
 // The watch page: player with controls, details, comments, suggested videos, the mini player and full screen.
 import { place } from './layout.js';
-import { h, ic, fmtDur, fmtCount, avatar, linkify, clamp, dateText } from './dom.js';
+import { h, ic, fmtDur, fmtCount, avatar, linkify, clamp } from './dom.js';
 import { app } from './app.js';
 import { dearrow, dislikes, perChannel } from '../extras.js';
-import { S, on, setting, setSetting, ratings, isSubscribed, setSubscribed, ensureSubs, localHistory, progress, queue, barColors } from './state.js';
+import { S, on, setting, setSetting, ratings, isSubscribed, setSubscribed, ensureSubs, localHistory, progress, queue } from './state.js';
 import { sheet, menu, pick, toast } from './overlay.js';
 import { newPlaylist } from './screens/lists.js';
 import { videoCard, shortsShelf, chips } from './cards.js';
@@ -106,7 +106,6 @@ export function back() {
   if (mode === 'full') { minimize(); return true; }
   return false;
 }
-export const isOpen = () => mode !== 'closed';
 
 // ---------- full screen ----------
 export function enterFs() {
@@ -139,7 +138,7 @@ function bindPlayer() {
   const tn = $('.tn'), td = $('.td'), pl = $('.seek .pl'), bf = $('.seek .buf'), kn = $('.knob'), tpl = $('.thin .pl'), tbf = $('.thin .buf'), mbar = el.querySelector('.mbar i'), cue = $('.cue');
   const pp = () => { const ic1 = ic(video.paused ? 'play' : 'pause'); $('.pp').replaceChildren(ic(video.paused ? 'play' : 'pause')); el.querySelectorAll('.mini-ui .ib')[0].replaceChildren(ic1.cloneNode(true)); try { window.AndroidBridge.keepAwake && window.AndroidBridge.keepAwake(!video.paused); } catch {} };
   let diskAhead = 0;
-  setInterval(() => { try { diskAhead = video.currentSrc && window.AndroidBridge.mediaAhead ? window.AndroidBridge.mediaAhead(video.currentSrc) : 0; } catch { diskAhead = 0; } }, 1000);
+  setInterval(() => { if (document.hidden || mode === 'closed') return; try { diskAhead = video.currentSrc && window.AndroidBridge.mediaAhead ? window.AndroidBridge.mediaAhead(video.currentSrc) : 0; } catch { diskAhead = 0; } }, 1000);
   const tick = () => {
     const d = video.duration || 0, t = video.currentTime || 0, p = d ? t / d * 100 : 0;
     if (!seeking) { tn.textContent = fmtDur(t); pl.style.width = p + '%'; kn.style.left = p + '%'; }
@@ -299,18 +298,19 @@ function renderDetails() {
     paintDl(h('button.act.dl', { style: place('acts', 'download'), onclick: () => downloadVideo({ ...cur, title: info.title || cur.title, channel: info.channel || cur.channel }) })),
     h('button.act', { style: place('acts', 'save'), onclick: () => saveMenu(cur) }, ic('save'), h('span', 'Save')),
     h('button.act', { style: place('acts', 'clip'), onclick: () => toast('Clips are not available in this app') }, ic('clip'), h('span', 'Clip')));
-  const sections = [
+  const main = [
     h('div.w-title', { onclick: openDescription }, h('h1', info.title || cur.title)),
     h('div.w-sub', { onclick: openDescription }, [views, info.published || info.relative || cur.published].filter(Boolean).join('  '), tags ? '  ' + tags : '', h('b', '  …more')),
     h('div.w-ch', { }, avatar(info.channelThumb || cur.channelThumb, info.channel || cur.channel, 'av', info.channelId || cur.channelId), h('div.w-chn', { onclick: () => app.openChannel(info.channelId || cur.channelId) }, h('b', info.channel || cur.channel), h('span', info.subs || ' ')), subBtn),
-    actions, playlistTeaser(), chatTeaser(), commentsTeaser(), relatedBlock()];
-  wd.replaceChildren(h('div.w-main', ...sections.slice(0, 6)), sections[6]);
+    actions, playlistTeaser(), chatTeaser(), commentsTeaser()];
+  wd.replaceChildren(h('div.w-main', ...main), relatedBlock());   // the suggestions sit beside the rest on a wide screen
   extraInfo(cur.id);
 }
 function extraInfo(id) {
   if (setting('showDislikes')) dislikes(id).then((n) => { const el2 = wd.querySelector('.dcount'); if (el2 && cur && cur.id === id && n != null) el2.textContent = fmtCount(n); });
   if (setting('dearrow')) dearrow(id).then((r) => { const t = wd.querySelector('.w-title h1'); if (r && r.title && t && cur && cur.id === id) t.textContent = r.title; });
 }
+let relatedWatch = null;   // loads more suggestions near the end of the list; one at a time, or each old list stays in memory
 function relatedBlock() {
   const box = h('div.rel');
   const list = h('div.rel-list' + (S.wide ? '.rows' : ''));
@@ -326,19 +326,24 @@ function relatedBlock() {
   draw('all');
   box.append(chips(['All', 'From ' + (info.channel || 'channel'), 'Related'], 'All', (c) => draw(c.startsWith('From') ? 'ch' : 'all')), list);
   const sentinel = h('div.sentinel'); box.appendChild(sentinel); let busy = false, done = false;
-  const io = new IntersectionObserver(async (e) => { if (!e.some((x) => x.isIntersecting) || busy || done || !cur) return; busy = true; try { const r = await window.api.relatedMore(cur.id); if (r.done || !r.videos.length) done = true; else { const seen = new Set(related.map((x) => x.id)); const fresh = r.videos.filter((x) => !seen.has(x.id)); if (!fresh.length) done = true; related.push(...fresh); draw('all'); } } catch { done = true; } busy = false; }, { root: wd, rootMargin: '600px' });
-  setTimeout(() => io.observe(sentinel), 50);
+  relatedWatch?.disconnect();
+  const io = relatedWatch = new IntersectionObserver(async (e) => { if (!e.some((x) => x.isIntersecting) || busy || done || !cur) return; busy = true; try { const r = await window.api.relatedMore(cur.id); if (r.done || !r.videos.length) done = true; else { const seen = new Set(related.map((x) => x.id)); const fresh = r.videos.filter((x) => !seen.has(x.id)); if (!fresh.length) done = true; related.push(...fresh); draw('all'); } } catch { done = true; } busy = false; }, { root: wd, rootMargin: '600px' });
+  setTimeout(() => { if (relatedWatch === io) io.observe(sentinel); }, 50);
   return box;
 }
+function drawSubscribe(btn) {
+  const on_ = isSubscribed(btn.dataset.sub); btn.className = 'pill sub' + (on_ ? ' on' : ''); btn.replaceChildren(...(on_ ? [ic('bellOn'), 'Subscribed', ic('down')] : ['Subscribe']));
+}
+// One listener for every Subscribe button on screen: a listener per button would keep each page it was on in memory.
+on('subs', () => document.querySelectorAll('button[data-sub]').forEach(drawSubscribe));
 export function bindSubscribe(btn, channelId) {
-  const draw = () => { const on_ = isSubscribed(channelId); btn.className = 'pill sub' + (on_ ? ' on' : ''); btn.replaceChildren(...(on_ ? [ic('bellOn'), 'Subscribed', ic('down')] : ['Subscribe'])); };
-  draw();
+  btn.dataset.sub = channelId || '';
+  drawSubscribe(btn);
   btn.onclick = async (e) => {
     e.stopPropagation();
     if (!S.signedIn) return app.signIn('Sign in to subscribe to channels.');
-    try { await setSubscribed(channelId, !isSubscribed(channelId)); draw(); toast(isSubscribed(channelId) ? 'Subscribed' : 'Unsubscribed'); } catch (err) { toast('Could not change the subscription: ' + err.message); }
+    try { await setSubscribed(channelId, !isSubscribed(channelId)); drawSubscribe(btn); toast(isSubscribed(channelId) ? 'Subscribed' : 'Unsubscribed'); } catch (err) { toast('Could not change the subscription: ' + err.message); }
   };
-  on('subs', draw);
 }
 app.bindSubscribe = bindSubscribe;
 async function rate(kind) {
@@ -380,21 +385,21 @@ function openTranscript(key) {
   const track = tracks.find((t) => t.lang + (t.auto ? '|a' : '') === key) || tracks.find((t) => t.lang.startsWith(want) && !t.auto) || tracks.find((t) => t.lang.startsWith(want)) || tracks[0];
   const list = h('div.tr-list', h('div.tr-note', 'Loading…'));
   const lang = tracks.length > 1 ? h('button.chip', { onclick: async () => { const v = await pick({ title: 'Transcript language', value: track.lang + (track.auto ? '|a' : ''), options: tracks.map((t) => [t.lang + (t.auto ? '|a' : ''), t.name]) }); if (v) { s.close(); setTimeout(() => openTranscript(v), 60); } } }, track.name) : null;
-  let cues = [], rows = [], at = -1;
+  let cues = [], rows = [], at = -1, closed = false;
   const follow = () => {
     if (!cur || cur.id !== id) return;
     let i = -1; while (i + 1 < cues.length && cues[i + 1].a <= video.currentTime + 0.2) i++;
     if (i === at) return;
     rows[at]?.classList.remove('on'); at = i; rows[i]?.classList.add('on'); rows[i]?.scrollIntoView({ block: 'center' });
   };
-  const s = sheet({ title: 'Transcript', body: h('div', lang && h('div.tr-lang', lang), list), cls: 'csheet', onClose: () => video.removeEventListener('timeupdate', follow) });
+  const s = sheet({ title: 'Transcript', body: h('div', lang && h('div.tr-lang', lang), list), cls: 'csheet', onClose: () => { closed = true; video.removeEventListener('timeupdate', follow); } });
   window.api.subsGet(id, track.lang, !!track.auto).then((vtt) => {
     // automatic captions roll: a line shown again under the next one is listed only once
     let prev = []; cues = [];
     for (const c of E.parseVtt(vtt)) { const lines = c.t.split('\n').map((l) => l.trim()).filter(Boolean), fresh = lines.filter((l) => !prev.includes(l)); prev = lines; if (fresh.length) cues.push({ a: c.a, t: fresh.join(' ') }); }
     rows = cues.map((c) => h('button.tr-row', { onclick: () => { video.currentTime = c.a; video.play().catch(() => {}); } }, h('b', fmtDur(Math.floor(c.a))), h('span', c.t)));
     list.replaceChildren(...(rows.length ? rows : [h('div.tr-note', 'The transcript is empty.')]));
-    video.addEventListener('timeupdate', follow); follow();
+    if (!closed) { video.addEventListener('timeupdate', follow); follow(); }
   }, (e) => list.replaceChildren(h('div.tr-note', 'Could not load the transcript: ' + e.message)));
 }
 function linkClick(e) {

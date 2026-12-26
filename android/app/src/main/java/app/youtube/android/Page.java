@@ -211,6 +211,7 @@ final class Page extends ContextWrapper {
         instance = null;
         screen = null;
         net.shutdownNow();
+        MediaCache.closeAll();
         ViewGroup parent = (ViewGroup) web.getParent();
         if (parent != null) parent.removeView(web);
         web.destroy();
@@ -274,10 +275,23 @@ final class Page extends ContextWrapper {
         } catch (Exception ignored) { }
     }
 
-    private Updater updaterInst;
-    private synchronized Updater updater() {
-        if (updaterInst == null) updaterInst = new Updater(this, (o) -> eval("window.__updState && window.__updState(" + o.toString() + ")"));
-        return updaterInst;
+    // The downloaders and the updater belong to the process, as their work does: a page that was closed and opened again (the app swiped
+    // away while a video was saving) finds the same ones, instead of starting a second copy that would write into the same file.
+    private static Updater updaterInst;
+    private static VideoDownloads videosInst;
+    private static Downloads downloadsInst;
+
+    /** News of a download or an update goes to whichever page is running now. */
+    private static void tell(String hook, JSONObject o) {
+        Page p = instance;
+        if (p != null) p.eval(hook + " && " + hook + "(" + o.toString() + ")");
+    }
+
+    private Updater updater() {
+        synchronized (Page.class) {
+            if (updaterInst == null) updaterInst = new Updater(getApplicationContext(), (o) -> tell("window.__updState", o));
+            return updaterInst;
+        }
     }
 
     // ---- the script solver ----
@@ -357,13 +371,9 @@ final class Page extends ContextWrapper {
         @JavascriptInterface
         public void dlStart(String id, String url, String meta) { downloads().start(id, url, meta); }
         @JavascriptInterface
-        public void dlCancel(String id) { downloads().cancel(id); }
-        @JavascriptInterface
         public String dlList() { return downloads().list(); }
         @JavascriptInterface
         public boolean dlRemove(String id) { return downloads().remove(id); }
-        @JavascriptInterface
-        public boolean dlHas(String id) { return downloads().file(id) != null; }
 
         /** The app's own updater: download this release's APK, check its SHA-256, and hand it to Android's installer. */
         @JavascriptInterface
@@ -377,6 +387,7 @@ final class Page extends ContextWrapper {
         @JavascriptInterface
         public void clearCaches() {
             runOnUiThread(() -> { try { if (web != null) web.clearCache(true); } catch (Throwable ignored) { } });
+            MediaCache.closeAll();
             try { MediaCache.clearFolder(new java.io.File(getCacheDir(), "ytmedia")); } catch (Throwable ignored) { }
         }
 
@@ -430,9 +441,6 @@ final class Page extends ContextWrapper {
                 catch (android.content.ActivityNotFoundException e) { web.evaluateJavascript("window.__voice && window.__voice(null)", null); }
             });
         }
-
-        @JavascriptInterface
-        public void finish() { runOnUiThread(() -> { if (screen != null) screen.finish(); }); }
 
         /** Runs yt-dlp (arguments as a JSON array, the address last); the answer comes back through window.__ytdlpDone. */
         @JavascriptInterface
@@ -631,16 +639,18 @@ final class Page extends ContextWrapper {
         } catch (Throwable t) { return null; }
     }
 
-    private VideoDownloads videosInst;
-    synchronized VideoDownloads videos() {
-        if (videosInst == null) videosInst = new VideoDownloads(this, (o) -> { final String js = "window.__vdlState && window.__vdlState(" + o.toString() + ")"; runOnUiThread(() -> { if (web != null) web.evaluateJavascript(js, null); }); });
-        return videosInst;
+    VideoDownloads videos() {
+        synchronized (Page.class) {
+            if (videosInst == null) videosInst = new VideoDownloads(getApplicationContext(), (o) -> tell("window.__vdlState", o));
+            return videosInst;
+        }
     }
 
-    private Downloads downloadsInst;
-    synchronized Downloads downloads() {
-        if (downloadsInst == null) downloadsInst = new Downloads(this, (o) -> { final String js = "window.__dlState && window.__dlState(" + o.toString() + ")"; runOnUiThread(() -> { if (web != null) web.evaluateJavascript(js, null); }); });
-        return downloadsInst;
+    Downloads downloads() {
+        synchronized (Page.class) {
+            if (downloadsInst == null) downloadsInst = new Downloads(getApplicationContext(), (o) -> tell("window.__dlState", o));
+            return downloadsInst;
+        }
     }
 
     /** One bounded piece of a media file. Returns null when the server refuses; info[0] gets the full size when the server says it. */

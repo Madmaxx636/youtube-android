@@ -1,5 +1,5 @@
 // Bottom sheets, menus, dialogs and the snackbar.
-import { h, ic, sleep } from './dom.js';
+import { h, ic } from './dom.js';
 
 const open = [];
 const layer = () => document.getElementById('layer');

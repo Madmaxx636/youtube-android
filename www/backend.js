@@ -7,7 +7,6 @@ import { makeChecks, lineInfo } from './streamcheck.js';
 // The library logs the whole page objects it cannot read, and a browser keeps those alive for its console, which used up the page's memory.
 try { Utils.Log.setLevel(Utils.Log.Level.NONE); } catch {}
 
-const HIDDEN = false;
 const crypto = { randomBytes: (n) => { const b = crypto_.getRandomValues(new Uint8Array(n)); return { toString: (enc) => { let s = ''; for (const x of b) s += x.toString(16).padStart(2, '0'); if (enc === 'hex') return s; const bin = String.fromCharCode(...b); return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); } }; } };
 const crypto_ = globalThis.crypto;
 
@@ -21,12 +20,11 @@ const seal = (o) => ({ enc: false, data: JSON.stringify(o) });
 const unseal = (r) => JSON.parse(r.data);
 const keyringOk = () => false;
 const store = { read() { return ls.get('settings', {}); }, write(o) { ls.set('settings', o); } };
-const logRing = []; let devVerbose = false;
+const logRing = [];
 const dlog = (level, ...a) => { if ((level === 'warn' || level === 'error') && window.AndroidBridge && AndroidBridge.log) { try { AndroidBridge.log(level, 'backend: ' + a.map((x) => (typeof x === 'string' ? x : x?.message || '[object]')).join(' ').slice(0, 600)); } catch {} } logRing.push({ t: Date.now(), level, src: 'app', msg: a.map((x) => (typeof x === 'string' ? x : x?.message || JSON.stringify(x))).join(' ').slice(0, 400) }); if (logRing.length > 1000) logRing.shift(); };
 const listeners = { auth: [] };
-export const on = (ev, cb) => (listeners[ev] ||= []).push(cb);
-const pushAuth = (m) => (listeners.auth || []).forEach((cb) => cb(m));
-const win = null;
+export const on = (ev, cb) => { const l = (listeners[ev] ||= []); l.push(cb); return () => { const i = l.indexOf(cb); if (i >= 0) l.splice(i, 1); }; };
+const pushAuth = (m) => [...(listeners.auth || [])].forEach((cb) => cb(m));
 
 // ---------- network: every request goes through the native bridge ----------
 export const nativeFetch = (input, init = {}) => new Promise((resolve, reject) => {
@@ -154,7 +152,6 @@ function newestFirst(videos) {
   return videos.map((v, i) => [v, i, ageMinutes(v.published)]).sort((a, b) => (a[2] == null) - (b[2] == null) || (a[2] ?? 0) - (b[2] ?? 0) || a[1] - b[1]).map((x) => x[0]);
 }
 const histInfos = new Map();
-let perfNow = { data: false, power: false }; // set by the player with each stream request (data saver, power saving)
 const checkId = (id) => { if (!/^[\w-]{11}$/.test(String(id || ''))) throw new Error('Bad video id.'); return id; };
 const checkLang = (l) => { if (!/^[\w-]{2,24}$/.test(String(l || ''))) throw new Error('Bad language.'); return l; };
 const tileLines = (t) => (t.metadata?.tileMetadataRenderer?.lines || []).map((l) => (l.lineRenderer?.items || []).map((x) => rt(x.lineItemRenderer?.text)).filter((s) => s && s !== '•'));
@@ -358,7 +355,7 @@ async function statsPing(i, url, client, params) {
 
 const relInfos = new Map(); // the loaded video pages, kept so more suggested videos can be fetched from them
 const chanOfVideo = new Map();
-const infoCache = new Map(), captionUrls = new Map(), resolveCache = new Map();
+const infoCache = new Map(), captionUrls = new Map();
 let prefetching = 0;
 function videoInfo(id) {
   const hit = infoCache.get(id);
@@ -574,25 +571,6 @@ async function firstComments(i, id, sort) {
 }
 
 export const handlers = {
-  async 'yt:home'(seeds) {
-    // Signed in: your real recommendations from the TV home page.
-    if (acc.read().active) {
-      try { const mine = tileVideos(await tvPages(await authed(), 'FEwhat_to_watch', 2)); if (mine.length >= 8) return mine; } catch {}
-    }
-    const i = await innertube();
-    const feed = await i.getHomeFeed();
-    let vids = collectVideos(feed.contents?.contents || feed.contents || []);
-    if (vids.length < 8) {
-      // Anonymous sessions get an empty home feed, so build one from topic searches.
-      const topics = (seeds && seeds.length ? seeds : ['trending today', 'new music', 'gaming', 'technology', 'documentary', 'science']).slice(0, 6);
-      const res = await Promise.allSettled(topics.map((t) => i.search(t)));
-      const lists = res.map((r) => (r.status === 'fulfilled' ? collectVideos(r.value.results || []).slice(0, 8) : []));
-      const mixed = [];
-      for (let n = 0; n < 8; n++) for (const l of lists) if (l[n]) mixed.push(l[n]);
-      vids = vids.concat(mixed);
-    }
-    return vids;
-  },
   async 'yt:search'(q, filters = {}) {
     const i = await innertube();
     const res = await i.search(q, filters);
@@ -740,20 +718,6 @@ export const handlers = {
     try { const v = await ch.getVideos(); vids = collectVideos(v.videos || v.contents?.contents || []); } catch {}
     return { id, name: txt(ch.metadata?.title), avatar: thumb(ch.metadata?.avatar), description: ch.metadata?.description || '', videos: vids };
   },
-  async 'yt:stream'(id, quality, forceProxy, safe, perf) {
-    checkId(id);
-    const q = quality || cfg().quality || 'auto', key = id + '|' + q, hit = resolveCache2.get(key);
-    if (hit && Date.now() - hit.at < 20 * 60 * 1000) return hit.v;
-    let v = null;
-    if (engineReady()) { try { v = await ytdlpStreams(id, q, perf); } catch (e) { dlog('warn', 'yt-dlp:', e); } }
-    if (!v) v = await pickStreams(id, q);   // (only the first minute plays that way, but it is better than nothing)
-    resolveCache2.set(key, { v, at: Date.now() }); capMap(resolveCache2, 20);
-    return v;
-  },
-  'yt:download'() { throw new Error('Downloads are not available in this version yet.'); },
-  'yt:download-playlist'() { throw new Error('Downloads are not available in this version yet.'); },
-  'dl:cancel'() { return true; },
-
   'auth:status'() {
     // Right after sign-in the account name can be missing; fill it in the background and tell the UI when it arrives.
     const st = acc.read(), a = st.accounts.find((x) => x.id === st.active);
@@ -878,7 +842,6 @@ export const handlers = {
       cover: thumb(info.thumbnails), total: txt(info.total_items) || String(vids.length), videos: vids,
     };
   },
-  async 'yt:subs-list'(id) { checkId(id); return (await videoInfo(id)).captionTracks || []; },
   async 'yt:subs-get'(id, lang, auto) {
     checkId(id); checkLang(lang);
     await videoInfo(id);
@@ -898,8 +861,6 @@ export const handlers = {
     return { videos: collectVideos(info.watch_next_feed || []), done: false };
   },
   'dev:log'(since) { return logRing.filter((l) => l.t > (+since || 0)); },
-  'dev:logClear'() { logRing.length = 0; return true; },
-  'dev:verbose'(on) { devVerbose = !!on; return true; },
   async 'me:historyStart'(id, start) {
     checkId(id);
     const i = await authed();
@@ -997,6 +958,7 @@ async function anonHome(seeds, from = 0, seen = new Set()) {
   const topics = []; const pool = seeds && seeds.length ? seeds : HOME_TOPICS;
   for (let n = 0; n < 6; n++) topics.push(pool[(from + n) % pool.length]);
   const res = await Promise.allSettled(topics.map((t) => i.search(t)));
+  if (res.every((r) => r.status === 'rejected')) throw res[0].reason;   // say what went wrong, rather than "Nothing here yet"
   const lists = res.map((r) => (r.status === 'fulfilled' ? mapNodes(r.value.results || []).slice(0, 14) : []));
   const mixed = [];
   for (let n = 0; n < 14; n++) for (const l of lists) if (l[n]) mixed.push(l[n]);
@@ -1235,7 +1197,6 @@ async function tvStreams(id, quality, perf) {
   dlog('info', `sign-in stream for ${id}: ${tvState.last.video || 'audio'} in ${tvState.last.ms} ms`);
   return v;
 }
-handlers['yt:stream-js'] = async (id, quality, forceProxy, safe, perf, clients) => { const t0 = Date.now(); const v = await pickStreams(id, quality || 'auto', clients); console.log('[t] stream-js ' + (Date.now() - t0) + ' ms ' + (v.height || '?') + 'p'); return v; };
 // Looking a stream up takes a while on a phone, so it is also done ahead of time (the first videos of a list, the next video): one at a time, and
 // never while the video you asked for is being looked up. A lookup already running is shared instead of started twice.
 const streamFlight = new Map();
@@ -1301,7 +1262,6 @@ function mapMusicItem(it) {
 const mItems = (arr) => (arr || []).map(mapMusicItem).filter(Boolean);
 const mSections = (secs) => (secs || []).map((sec) => ({ title: mText(sec.header?.title) || mText(sec.title) || '', sub: mText(sec.header?.strapline), items: mItems(sec.contents || sec.items || []) })).filter((x) => x.items.length);
 
-const musicHomeCache = new Map();
 handlers['mu:home'] = async (chip) => {
   const i = await innertube();
   let h = await i.music.getHomeFeed();
@@ -1443,7 +1403,7 @@ handlers['app:diagnose'] = async (current) => {
 };
 handlers['app:repair'] = async (what) => {
   if (what === 'resetSession') { resetSession(); if (acc.read().active) { try { await authed(); } catch (e) { return 'Started again, but the sign-in still fails: ' + (e.message || e); } } return 'The session was started again.'; }
-  if (what === 'clearCaches') { for (const m of [infoCache, captionUrls, resolveCache, resolveCache2, relInfos, commentFeeds, commentThreads, chanCache, chanConts, ytdlpCache]) m.clear(); resetSession(); return 'Caches cleared.'; }
+  if (what === 'clearCaches') { for (const m of [infoCache, captionUrls, resolveCache2, relInfos, commentFeeds, commentThreads, chanCache, chanConts, ytdlpCache]) m.clear(); resetSession(); return 'Caches cleared.'; }
   throw new Error('Unknown repair.');
 };
 
@@ -1482,7 +1442,6 @@ handlers['me:renamePlaylist'] = async (playlistId, title) => {
 };
 handlers['me:deletePlaylist'] = async (playlistId) => { const i = await authed(); await execAs(i, '/playlist/delete', { playlistId: checkPl(playlistId) }, 'TV_EMBEDDED'); libIds = null; return true; };
 
-const baseStream = handlers['yt:stream'];
 handlers['yt:stream-run'] = async (id, quality, forceProxy, safe, perf) => {
   checkId(id);
   const q = quality || cfg().quality || 'auto', key = id + '|' + q, hit = resolveCache2.get(key);

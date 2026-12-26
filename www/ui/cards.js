@@ -2,7 +2,7 @@ import { setting } from './state.js';
 import { dearrow } from '../extras.js';
 // Video cards, Shorts shelves, playlist and channel rows, chips, and the endless feed.
 import { place } from './layout.js';
-import { h, ic, avatar, fmtDur, channelLookup } from './dom.js';
+import { h, ic, avatar, channelLookup } from './dom.js';
 import { app } from './app.js';
 import { S, progress } from './state.js';
 import * as engine from './engine.js';
@@ -92,16 +92,23 @@ export function emptyState(title, text, action) {
   return h('div.empty', h('h2', title), text && h('p', text), action && h('button.pill.pri', { onclick: action.onclick }, action.label));
 }
 
+// The connection is back: lists still on a page that could not load try again by themselves.
+addEventListener('online', () => { for (const wait of [1500, 5000, 12000]) setTimeout(() => document.querySelectorAll('.feed.failed').forEach((el) => el.feed.reset()), wait); });
+
+// A list that is thrown away (its page closed, its tab replaced) must stop watching for its own end, or the watching keeps it in memory.
+export const dropFeeds = (el) => el.querySelectorAll('.feed').forEach((f) => f.feed?.stop());
+
 // An endless list: loads a first page, then more as the end comes near.
 export class Feed {
   constructor(scroller, opts) {
     this.sc = scroller; this.o = opts; this.el = h('div.feed' + (opts.row ? '.rows' : '')); this.gen = 0;
     this.io = new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) this.loadMore(); }, { root: scroller, rootMargin: '900px 0px' });
     this.sentinel = h('div.sentinel');
-    addEventListener('online', () => { for (const wait of [1500, 5000, 12000]) setTimeout(() => { if (this.failed && this.el.isConnected) this.reset(); }, wait); });   // the connection is back: try again by itself
+    this.el.feed = this;
   }
+  stop() { this.gen++; this.more = null; this.io.disconnect(); }
   async reset() {
-    const gen = ++this.gen; this.more = null; this.busy = false; this.failed = false; this.io.disconnect();
+    const gen = ++this.gen; this.more = null; this.busy = false; this.failed = false; this.io.disconnect(); this.el.classList.remove('failed');
     this.el.replaceChildren(skeletons(this.o.skeletons || 3));
     try {
       const r = await this.o.load();
@@ -112,7 +119,7 @@ export class Feed {
       if (!r.items.length) this.el.appendChild(this.o.empty || emptyState('Nothing here yet'));
     } catch (e) {
       if (gen !== this.gen) return;
-      this.failed = true; this.el.replaceChildren(this.err(e, () => this.reset()));
+      this.failed = true; this.el.classList.add('failed'); this.el.replaceChildren(this.err(e, () => this.reset()));
     }
     this.watch();
   }

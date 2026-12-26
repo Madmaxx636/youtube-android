@@ -5,7 +5,7 @@ plugins {
 }
 
 // The release key lives outside the project (~/.youtube-android-keystore/keystore.properties, or the file named by
-// YOUTUBE_ANDROID_KEYSTORE_PROPERTIES) and is never committed. Without it, a release build is unsigned.
+// YOUTUBE_ANDROID_KEYSTORE_PROPERTIES) and is never committed. Without it, a release build is signed with the debug key.
 val keystoreProps = Properties().apply {
     val file = System.getenv("YOUTUBE_ANDROID_KEYSTORE_PROPERTIES")?.let { File(it) }
         ?: File(System.getProperty("user.home"), ".youtube-android-keystore/keystore.properties")
@@ -46,7 +46,9 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfigs.findByName("release")?.let { signingConfig = it }
+            // Releases are built this way, not as debug builds, so the app cannot be inspected over USB. Without a release key they are
+            // signed with the debug key, as earlier versions were, so each one still installs over the last.
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 }

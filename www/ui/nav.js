@@ -3,7 +3,8 @@ import { place } from './layout.js';
 import { h, ic } from './dom.js';
 import { S, on, barColors, ensureSubs } from './state.js';
 import { app } from './app.js';
-import { closeTop, anyOpen } from './overlay.js';
+import { closeTop } from './overlay.js';
+import { dropFeeds } from './cards.js';
 
 const stacks = { home: [], shorts: [], subs: [], you: [] };
 const roots = {};           // tab -> function that builds its first page
@@ -18,7 +19,7 @@ export function mount(app_) {
   bnav = h('nav#bnav');
   rail = h('nav#rail');
   app_.append(pagesEl, statusBg, bnav, rail, h('div#watch'), h('div#layer'), h('div#toasts'));
-  drawBars(); on('account', drawBars); on('layout', () => {});
+  drawBars(); on('account', drawBars);
 }
 function drawBars() {
   for (const bar of [bnav, rail]) {
@@ -56,7 +57,7 @@ function pullToRefresh(sc, run) {
   sc.addEventListener('touchmove', (e) => {
     if (y0 == null) return; dy = Math.max(0, e.touches[0].clientY - y0);
     if (sc.scrollTop > 0) { y0 = null; return; }
-    const d = Math.min(90, dy * 0.45); spin.style.transform = `translate(-50%, ${d - 40 + (S.wide ? 0 : 0)}px)`; spin.style.opacity = Math.min(1, d / 50);
+    const d = Math.min(90, dy * 0.45); spin.style.transform = `translate(-50%, ${d - 40}px)`; spin.style.opacity = Math.min(1, d / 50);
     spin.firstChild.style.transform = `rotate(${dy * 3}deg)`;
   }, { passive: true });
   sc.addEventListener('touchend', async () => {
@@ -78,7 +79,7 @@ export function push(p, t = tab) {
 }
 export function pop() {
   const st = stacks[tab]; if (st.length <= 1) return false;
-  const p = st.pop(); p.onHide && p.onHide(); p.destroy && p.destroy();
+  const p = st.pop(); p.onHide && p.onHide(); p.destroy && p.destroy(); dropFeeds(p.el);
   const el = p.el; el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120 }).onfinish = () => el.remove();
   showPage(top()); barState(); return true;
 }

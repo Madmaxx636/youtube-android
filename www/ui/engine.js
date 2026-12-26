@@ -174,7 +174,7 @@ export function setBoost(db) {
   if (audio.node && boostGain) { boostGain.gain.value = Math.pow(10, boostDb() / 20); actx.resume().catch(() => {}); return; }
   if (boostDb() && state.id) load(state.id, { quality: state.quality, start: video.currentTime || 0 }).catch(() => {});
 }
-export function setSpeed(s) { state.speed = s; video.playbackRate = s; if (setting('rememberSpeed')) import('./state.js').then((m) => m.setSetting('speed', s)); }
+export function setSpeed(s) { state.speed = s; video.playbackRate = s; if (setting('rememberSpeed')) setSettingNow('speed', s); }
 video.addEventListener('error', () => {
   if (!(state.id && video.currentSrc)) return;
   const e = video.error; log('video error', e && e.code, e ? (e.message || '').slice(0, 110) : '');

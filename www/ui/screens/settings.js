@@ -21,7 +21,6 @@ function sub(title, build) {
   const p = page({ cls: 'settings', hdr: h('div.bar', h('button.ib', { onclick: () => pop(), 'aria-label': 'Back' }, ic('back')), h('h1.pt', title)) });
   build(p.body, p); push(p); return p;
 }
-const QUALITY = { '1080': 'Auto', auto: 'Higher picture quality', '480': 'Data saver' };
 export function openSettings() {
   sub('Settings', (b) => {
     b.append(

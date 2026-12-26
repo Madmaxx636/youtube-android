@@ -6,7 +6,7 @@ import { page } from '../nav.js';
 import * as E from '../engine.js';
 import { toast } from '../overlay.js';
 
-let active = null, items = [], more = null, loading = false, p = null, list = null, io = null;
+let active = null, items = [], more = null, loading = false, p = null, list = null, io = null, wanted = '', loads = 0;
 const api = () => window.api;
 
 export function createShorts() {
@@ -14,13 +14,14 @@ export function createShorts() {
   list = h('div.slist'); p.scroller.classList.add('snap'); p.body.appendChild(list);
   p.el.appendChild(h('div.s-top', h('div.grow'), h('button.ib', { 'aria-label': 'Search', onclick: () => app.search('') }, ic('search')), h('button.ib', { 'aria-label': 'More', onclick: () => app.createMenu() }, ic('more'))));
   io = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting && e.intersectionRatio > 0.7) activate(+e.target.dataset.i); }, { root: p.scroller, threshold: [0.7] });
-  p.onShow = () => { app.closeWatch && app.closeWatch(); if (!items.length) first(); else if (active != null) activate(active, true); };
+  p.onShow = () => { app.closeWatch && app.closeWatch(); if (!items.length) { first(wanted); wanted = ''; } else if (active != null) activate(active, true); };
   p.onHide = () => { E.video.pause(); E.reset(); E.state.id = null; };
   return p;
 }
 async function first(seed) {
+  const mine = ++loads; io.disconnect();
   list.replaceChildren(h('div.empty', 'Loading Shorts…'));
-  try { const r = await api().mShorts(seed); items = r.items; more = r.more; list.replaceChildren(); draw(0); } catch (e) { list.replaceChildren(h('div.empty', h('h2', 'Shorts are not available'), h('p', e.message), h('button.pill.pri', { onclick: () => first(seed) }, 'Try again'))); }
+  try { const r = await api().mShorts(seed || undefined); if (mine !== loads) return; items = r.items; more = r.more; list.replaceChildren(); draw(0); } catch (e) { if (mine !== loads) return; list.replaceChildren(h('div.empty', h('h2', 'Shorts are not available'), h('p', e.message), h('button.pill.pri', { onclick: () => first(seed) }, 'Try again'))); }
 }
 function draw(from) {
   for (let i = from; i < items.length; i++) {
@@ -63,4 +64,7 @@ function activate(i, force) {
   const bar = el.querySelector('.sbar i'); v.ontimeupdate = () => { if (v.duration) bar.style.width = (v.currentTime / v.duration * 100) + '%'; };
   if (i >= items.length - 3 && more && !loading) { loading = true; api().mMore(more).then((r) => { const n = items.length; items.push(...r.items); more = r.items.length ? r.more : null; draw(n); }).catch(() => (more = null)).finally(() => (loading = false)); }
 }
-export function openShortById(id) { app.goShorts && app.goShorts(); items = []; active = null; first(id); }
+export function openShortById(id) {
+  items = []; active = null; wanted = id; app.goShorts && app.goShorts();   // (coming from another tab, onShow loads it)
+  if (wanted) { wanted = ''; first(id); }
+}
