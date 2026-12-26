@@ -8,6 +8,16 @@
 - Reset all settings, which keeps your account, history and subscriptions.
 - Pictures ease in instead of popping into place, buttons show when they are pressed, and on a tablet the settings no longer stretch across the whole screen.
 
+Music:
+
+- Lyrics light up line by line as the song plays. Tap a line to jump to it.
+- Up next has the Popular, Discover, Deep cuts and mood buttons, and an Autoplay switch.
+- Library has a History of what you played on this phone.
+- The queue and your place in it are still there after the app is closed.
+- Playback speed, from the player's menu. Music no longer picks up the speed you had set for videos.
+- New playlists can be private, unlisted or public.
+- Fixed: when songs could not be played the app skipped through the whole queue; it now stops after three.
+
 ## 0.8.4
 
 - Fixed: the suggested videos were missing from the page under a video (since 0.2.4). They are back, and on a wide screen they sit beside the video again.

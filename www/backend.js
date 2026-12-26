@@ -1309,21 +1309,52 @@ handlers['mu:playlist'] = async (id) => {
   for (let n = 0; n < 8 && pl.has_continuation; n++) { try { pl = await pl.getContinuation(); tracks = tracks.concat(mItems(pl.contents)); } catch { break; } }
   return { id, title: mText(hd.title), sub: [mText(hd.author?.name) || mText(hd.subtitle), mText(hd.second_subtitle)].filter(Boolean).join(' • '), thumb: mThumb(hd), description: mText(hd.description), tracks };
 };
+// A song as the queue lists it.
+const mPanelSong = (x) => {
+  const id = x.video_id || x.id; if (!id) return null;
+  const art = (x.artists || []).map((a) => ({ name: a.name, id: a.channel_id || '' })).filter((a) => a.name);
+  const th = x.thumbnail?.contents || x.thumbnail || x.thumbnails || [];
+  return { kind: 'song', id, title: mText(x.title), sub: art.map((a) => a.name).join(', ') || mText(x.artist), thumb: mUp(mBest(th)), artists: art, artist: art[0]?.name || '', artistId: art[0]?.id || '', album: null, duration: x.duration?.text || '' };
+};
 // What plays after a song: YouTube Music's own radio for it.
 handlers['mu:upnext'] = async (videoId, playlistId) => {
   checkId(videoId);
   const q = await (await innertube()).music.getUpNext(videoId, playlistId || undefined);
-  const items = (q.contents || []).map((x) => {
-    const id = x.video_id || x.id; if (!id) return null;
-    const art = (x.artists || []).map((a) => ({ name: a.name, id: a.channel_id || '' })).filter((a) => a.name);
-    const th = x.thumbnail?.contents || x.thumbnail || x.thumbnails || [];
-    return { kind: 'song', id, title: mText(x.title), sub: art.map((a) => a.name).join(', ') || mText(x.artist), thumb: mUp(mBest(th)), artists: art, artist: art[0]?.name || '', artistId: art[0]?.id || '', album: null, duration: x.duration?.text || '' };
-  }).filter(Boolean);
-  return { items };
+  return { items: (q.contents || []).map(mPanelSong).filter(Boolean) };
 };
+// The buttons over "Up next" (Popular, Discover, Deep cuts, a mood…) and the queue each one gives.
+handlers['mu:tuners'] = async (videoId) => {
+  checkId(videoId);
+  const r = await (await innertube()).actions.execute('/next', { videoId, playlistId: 'RDAMVM' + videoId, client: 'YTMUSIC' });
+  const chips = r.data?.contents?.singleColumnMusicWatchNextResultsRenderer?.tabbedRenderer?.watchNextTabbedResultsRenderer?.tabs?.[0]?.tabRenderer?.content?.musicQueueRenderer?.subHeaderChipCloud?.chipCloudRenderer?.chips || [];
+  return chips.map((c) => {
+    const x = c.chipCloudChipRenderer || {}, n = x.navigationEndpoint || {}, w = n.queueUpdateCommand?.fetchContentsCommand?.watchEndpoint || n.watchEndpoint;
+    return { title: (x.text?.runs || []).map((u) => u.text).join(''), playlistId: w?.playlistId || '', params: w?.params || '' };
+  }).filter((c) => c.title && c.playlistId && c.title !== 'All');
+};
+handlers['mu:tune'] = async (videoId, playlistId, params) => {
+  checkId(videoId);
+  if (!/^[\w-]{2,120}$/.test(String(playlistId)) || !/^[\w%=-]{0,400}$/.test(String(params || ''))) throw new Error('Bad queue address.');
+  const r = await (await innertube()).actions.execute('/next', { videoId, playlistId, params: params || undefined, client: 'YTMUSIC', parse: true });
+  return { items: [...(r.contents_memo?.get('PlaylistPanelVideo') || [])].map(mPanelSong).filter(Boolean) };
+};
+// Words that follow the song come from YouTube Music's phone answer (the web one has only the plain words).
+async function timedLyrics(i, videoId) {
+  const n = await i.actions.execute('/next', { videoId, client: 'YTMUSIC' });
+  const tabs = n.data?.contents?.singleColumnMusicWatchNextResultsRenderer?.tabbedRenderer?.watchNextTabbedResultsRenderer?.tabs || [];
+  const page = tabs.map((x) => x.tabRenderer?.endpoint?.browseEndpoint?.browseId).find((id) => /^MPLY/.test(id || ''));
+  if (!page) return null;
+  const r = await nativeFetch('https://music.youtube.com/youtubei/v1/browse?prettyPrint=false', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://music.youtube.com' },
+    body: JSON.stringify({ context: { client: { clientName: 'ANDROID_MUSIC', clientVersion: '7.21.50', hl: 'en' } }, browseId: page }) });
+  const d = (await r.json()).contents?.elementRenderer?.newElement?.type?.componentType?.model?.timedLyricsModel?.lyricsData;
+  const lines = (d?.timedLyricsData || []).map((x) => ({ t: +x.cueRange?.startTimeMilliseconds / 1000, text: String(x.lyricLine || '') })).filter((x) => isFinite(x.t));
+  return lines.length ? { lines, text: lines.map((x) => x.text).join('\n'), source: d.sourceMessage || '' } : null;
+}
 handlers['mu:lyrics'] = async (videoId) => {
   checkId(videoId);
-  try { const l = await (await innertube()).music.getLyrics(videoId); return { text: mText(l?.description) || '', source: mText(l?.footer) || '' }; } catch { return { text: '', source: '' }; }
+  const i = await innertube();
+  try { const timed = await timedLyrics(i, videoId); if (timed) return timed; } catch {}
+  try { const l = await i.music.getLyrics(videoId); return { text: mText(l?.description) || '', source: mText(l?.footer) || '' }; } catch { return { text: '', source: '' }; }
 };
 
 // Your real music library. The sign-in (TV client) can read it: "FEmusic_library_landing" lists Liked Music, playlists, albums and artists.
