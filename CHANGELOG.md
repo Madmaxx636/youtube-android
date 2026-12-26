@@ -1,16 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.8.4
 
 - Fixed: the suggested videos were missing from the page under a video (since 0.2.4). They are back, and on a wide screen they sit beside the video again.
 - Fixed: tapping a Short before the Shorts tab had ever been opened could show a different Short.
 - When YouTube cannot be reached, the home page now says so instead of "Nothing here yet".
-- The app no longer holds on to screens you have left. Every video, channel, search, album and playlist page stayed in memory until the app was closed; in a test that opened 17 videos, channels and searches, the page ended up holding about 2,700 elements instead of 35,000.
+- The app no longer holds on to screens you have left. Every video, channel, search, album and playlist page you had opened stayed in memory until the app was closed.
 - The interface no longer stalls while video is loading ahead on a slow connection, and parts already saved play without waiting for the network. A server answering with too little could hang a video for good; it is now reported as an error.
 - A download that was running when the app was swiped away is picked up by the reopened app instead of being started a second time into the same file.
 - The video read-ahead files (up to a few hundred MB) are given back when the app closes, and the downloaded update file is deleted once Android has its copy.
 - Releases are now built as release builds instead of debug builds. The app is about 1 MB smaller, and it can no longer be inspected over USB debugging, which gave access to its data, including the sign-in. It is signed with the same key as before, so it installs over the earlier versions.
-- Internal: code and styles nothing used, left over from the desktop app, are removed.
+- Internal: unused code and icons, much of it left over from the desktop app, are removed.
 
 ## 0.8.3
 
