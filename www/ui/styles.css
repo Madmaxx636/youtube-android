@@ -295,6 +295,13 @@ a.lk{color:var(--blue)}
 .sw{width:36px;height:20px;border-radius:10px;background:var(--chip2);position:relative;flex:none}.sw i{position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:50%;background:var(--text2);transition:left .15s}.sw.on{background:var(--blue)}.sw.on i{left:18px;background:#fff}
 .srow2.opt .rd{width:20px;height:20px;border-radius:50%;border:2px solid var(--text2);flex:none}.srow2.opt.sel .rd{border-color:var(--text);box-shadow:inset 0 0 0 4px var(--bg),inset 0 0 0 20px var(--text)}
 .p-settings .scroll{padding-bottom:24px}
+.srow2 .gap{width:24px;flex:none}.srow2:active{background:var(--chip)}
+.act:active,.pill:active,.sub:active,.tb:active,.cteaser:active{filter:brightness(.85)}.sw{transition:background .15s}
+.sfind{display:block;width:calc(100% - 32px);height:40px;margin:4px 16px 8px;padding:0 18px;border:0;border-radius:20px;background:var(--chip);color:var(--text);font:400 16px var(--f);outline:none}
+.sfind::placeholder{color:var(--text2)}
+.sec .crumb{display:inline-flex;align-items:center;gap:2px;padding:0;font:inherit;color:var(--blue)}.sec .crumb .ic{width:18px;height:18px}
+.s-none{padding:32px 16px;text-align:center;color:var(--text2)}
+#app.wide .p-settings .body{max-width:720px;margin:0 auto}
 
 /* tablets: two columns on the watch page, a limit on the player's height */
 #app.wide .wp{height:min(calc(100vw * 9 / 16 + var(--sat)), 62vh)}

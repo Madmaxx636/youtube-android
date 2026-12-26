@@ -15,6 +15,15 @@ import { openSettings } from './screens/settings.js';
 import { openSearch, showResults } from './screens/search.js';
 import { createSubs, createYou, openPlaylist, openChannel, openNotifications, openExplore, openHistory } from './screens/lists.js';
 
+// Pictures ease in the first time they arrive instead of popping into place. (They show at once if this does nothing.)
+const shown = new Set();
+document.addEventListener('load', (e) => {
+  const img = e.target;
+  if (img.tagName !== 'IMG' || shown.has(img.src) || S.settings.powerSaver) return;
+  if (shown.size > 2000) shown.clear();
+  shown.add(img.src); img.animate([{ opacity: 0 }, {}], 180);
+}, true);
+
 export async function start() {
   const root = document.getElementById('app');
   await loadState(); applyLayout();

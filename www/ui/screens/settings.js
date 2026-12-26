@@ -1,44 +1,195 @@
-// Settings, laid out like the official app's: a list of sections that open as pages.
+// Settings: a search box over a short list of pages, each holding one kind of thing. Every option is described once in PAGES,
+// and both the pages and the search are drawn from that. `k` are extra words the search finds an option by.
 import { h, ic } from '../dom.js';
 import { app } from '../app.js';
-import { S, setting, setSetting, localHistory, searches } from '../state.js';
+import { S, setting, setSetting, localHistory, searches, DEFAULTS } from '../state.js';
 import { page, push, pop } from '../nav.js';
-import { pick, toast, confirmDialog } from '../overlay.js';
-import { GROUPS, orderOf, defaults, applyLayout } from '../layout.js';
+import { pick, toast, confirmDialog, dialog } from '../overlay.js';
+import { GROUPS, orderOf, applyLayout } from '../layout.js';
+import { setBoost } from '../engine.js';
 import { checkForUpdate } from '../updates.js';
 import { blocked, backupText, parseBackup } from '../../extras.js';
-import { dialog } from '../overlay.js';
-import { DEFAULTS } from '../state.js';
 
-const sw = (key, invert) => { const on = () => (invert ? !setting(key) : !!setting(key)); const el = h('span.sw' + (on() ? '.on' : ''), h('i')); el.toggle = async () => { await setSetting(key, invert ? on() : !on()); el.classList.toggle('on', on()); }; return el; };
-function row({ icon, title, sub, onclick, toggle, trailing }) {
-  const t = toggle ? sw(toggle.key, toggle.invert) : null;
-  const r = h('button.srow2', { onclick: () => (t ? t.toggle() : onclick && onclick(r)) }, icon ? ic(icon) : h('span.ic-gap'), h('span.lbl', h('b', title), sub && h('small', sub)), t, trailing);
-  return r;
+const LANGS = [['en', 'English'], ['es', 'Spanish'], ['fr', 'French'], ['de', 'German'], ['pt', 'Portuguese'], ['it', 'Italian'], ['ru', 'Russian'], ['ja', 'Japanese'], ['ko', 'Korean'], ['hi', 'Hindi'], ['id', 'Indonesian'], ['ar', 'Arabic'], ['tr', 'Turkish'], ['zh', 'Chinese']];
+const SB_CATS = [['sponsor', 'Sponsor'], ['selfpromo', 'Unpaid or self promotion'], ['interaction', 'Interaction reminder'], ['intro', 'Intro'], ['outro', 'Endcards and credits'], ['preview', 'Preview or recap'], ['music_offtopic', 'Non-music section'], ['filler', 'Filler']];
+const version = () => (window.AndroidBridge && AndroidBridge.version && AndroidBridge.version()) || '';
+const engine = () => { try { const s = window.api.engineStatus(); return /^ready/.test(s) ? 'yt-dlp ' + s.replace(/^ready\s*/, '') : s || 'not available'; } catch { return 'not available'; } };
+
+// the kinds of option
+const sw = (icon, key, title, sub, k, more) => ({ type: 'switch', icon, key, title, sub, k, ...more });
+const choice = (icon, key, title, options, k, more) => ({ type: 'choice', icon, key, title, options, k, ...more });
+const act = (icon, title, sub, run, k) => ({ type: 'action', icon, title, sub, run, k });
+const head = (title) => ({ type: 'head', title });
+
+const PAGES = [
+  { section: 'App', icon: 'dark', title: 'Appearance', about: 'Dark theme, order of tabs and buttons', items: [
+    choice('dark', 'theme', 'Theme', [['auto', 'Same as the phone'], ['dark', 'Dark'], ['light', 'Light']], 'dark mode light mode night appearance colour color'),
+    act('tune', 'Order of tabs and buttons', 'The bottom tabs, top buttons, video buttons and Home categories', () => customize(), 'customize layout reorder arrange bottom bar chips move'),
+  ] },
+  { section: 'App', icon: 'home', title: 'Home and feeds', about: 'Shorts, blocked channels', items: [
+    sw('shorts', 'hideShorts', 'Hide Shorts', 'Takes Shorts out of your feeds'),
+    act('block', 'Blocked channels', 'Channels hidden from Home, Search and suggestions', () => blockedList(), "unblock don't recommend"),
+  ] },
+  { section: 'Watching', icon: 'play', title: 'Playback', about: 'Autoplay, resume, speed, picture-in-picture', items: [
+    sw('play', 'autoplayMode', 'Autoplay the next video', null, 'autoplay up next continue', { get: () => setting('autoplayMode') !== 'off', set: (on) => setSetting('autoplayMode', on ? 'endless' : 'off') }),
+    sw('timer', 'endScreen', 'Countdown before the next video', 'Shows "Up next" for 5 seconds, so you can cancel', 'end screen suggestions autoplay'),
+    sw('history', 'resume', 'Resume videos where I stopped', null, 'continue position remember'),
+    sw('speed', 'rememberSpeed', 'Remember the playback speed', null, 'default speed'),
+    sw('you', 'rememberPerChannel', 'Remember speed and captions for each channel', null, 'per channel subtitles'),
+    sw('phone', 'pip', 'Picture-in-picture', 'Keeps the video in a small window when you leave the app', 'mini player popup floating background'),
+    sw('download', 'prefetchNext', 'Get videos ready before I open them', 'Looks up the next video, and the first ones on Home and in search, ahead of time. Uses a little battery', 'prefetch preload faster prepare start'),
+  ] },
+  { section: 'Watching', icon: 'tune', title: 'Quality and data', about: 'Resolution, data saver, battery saver', items: [
+    { type: 'custom', title: 'Video quality', k: 'resolution quality 1080p 720p 4k hd higher picture data saver mobile data metered bandwidth slow', build: qualityOptions },
+    sw('phone', 'powerSaver', 'Battery saver', () => `Plays at ${setting('powerRes')}p or lower`, 'power saving'),
+    head('Advanced'),
+    choice('tune', 'codec', 'Video codec', [['auto', 'Automatic'], ['avc1', 'H.264'], ['vp9', 'VP9'], ['av01', 'AV1']], 'h264 format'),
+    choice('speed', 'fps', 'Frame rate limit', [['0', 'No limit'], ['30', '30 fps'], ['60', '60 fps']], 'fps'),
+  ] },
+  { section: 'Watching', icon: 'volume', title: 'Audio', about: 'Language, volume boost', items: [
+    choice('translate', 'audioLang', 'Audio language', [['original', 'Original (never dubbed)'], ...LANGS], 'dub dubbed track'),
+    choice('volume', 'volumeBoost', 'Volume boost', [['0', 'Off'], ['3', '+3 dB'], ['6', '+6 dB'], ['9', '+9 dB'], ['12', '+12 dB']], 'louder quiet sound', { set: (v) => setBoost(+v) }),
+  ] },
+  { section: 'Watching', icon: 'cc', title: 'Captions', about: 'Language, when to show them', items: [
+    sw('cc', 'subDefaultOn', 'Turn captions on automatically', null, 'subtitles cc show'),
+    choice('translate', 'subLang', 'Caption language', LANGS, 'subtitles cc'),
+    sw('cc', 'subAllowAuto', 'Include auto-generated captions', null, 'subtitles automatic'),
+  ] },
+  { section: 'Watching', icon: 'sparkle', title: 'SponsorBlock and extras', about: 'Skip sponsors, DeArrow, dislike counts', items: [
+    sw('sparkle', 'sponsorblock', 'Skip marked segments', 'Skips parts of videos that viewers have marked, using SponsorBlock', 'sponsorblock ads sponsors'),
+    head('Which segments'),
+    ...SB_CATS.map(([k, title]) => sw(null, 'sbc_' + k, title, null, 'sponsorblock skip')),
+    head('Community extras'),
+    sw('eye', 'dearrow', 'DeArrow titles and thumbnails', 'Titles and pictures written by viewers, in place of clickbait. Pages already open change next time', 'clickbait'),
+    sw('dislike', 'showDislikes', 'Show dislike counts', 'Estimates from Return YouTube Dislike (the video id is sent to it)', 'dislikes'),
+  ] },
+  { section: 'More', icon: 'history', title: 'Privacy and data', about: 'History, backup, reset', items: [
+    head('History'),
+    sw('history', 'pauseHistory', 'Pause watch history', 'Videos you watch are not recorded', 'incognito private'),
+    sw('history', 'syncHistory', 'Add what I watch to my YouTube history', 'When you are signed in', 'sync account send'),
+    sw('search', 'searchHistory', 'Pause search history', 'Searches are not saved', 'incognito private', { get: () => !setting('searchHistory'), set: (on) => setSetting('searchHistory', !on) }),
+    act('trash', 'Clear watch history', 'The history kept on this phone', async () => { if (await confirmDialog('Clear watch history?', 'This removes the history kept on this device.', 'Clear')) { localHistory.clear(); toast('History cleared'); } }, 'delete erase'),
+    act('trash', 'Clear search history', null, async () => { if (await confirmDialog('Clear search history?', '', 'Clear')) { searches.clear(); toast('Search history cleared'); } }, 'delete erase'),
+    head('Backup and reset'),
+    act('share', 'Back up settings', 'Shares your settings and blocked channels as text. Your sign-in is never included', () => { try { window.AndroidBridge.share(backupText(S.settings)); } catch (e) { toast('Could not share: ' + e.message); } }, 'export transfer'),
+    act('download', 'Restore from a backup', 'Paste the text you saved', () => restore(), 'import'),
+    act('repeat', 'Reset all settings', 'Your account, history and subscriptions are kept', () => resetAll(), 'default factory'),
+  ] },
+  { section: 'More', icon: 'help', title: 'Help and updates', about: 'Fix a problem, report a bug, update the app', items: [
+    act('help', 'Check and repair', 'Tests the connection, sign-in, video engine and updates, and fixes what it can', () => repair(), 'not playing broken error fix problem troubleshoot'),
+    act('repeat', 'Update the video engine', () => 'Try this when videos stop playing. Now: ' + engine(), () => updateEngine(), 'yt-dlp not playing version'),
+    sw('lock', 'signinFallback', 'Look videos up through my sign-in', "Much faster to start. If it fails, the phone's video engine takes over", 'login bot check'),
+    act('share', 'Share a bug report', 'Opens the share sheet. Nothing is sent until you choose where', () => app.bugReport(), 'problem log feedback'),
+    head('Updates'),
+    act('download', 'Check for updates', () => 'You have version ' + version(), () => checkForUpdate(true), 'new version about upgrade'),
+    sw('bell', 'autoUpdate', 'Check for updates automatically', 'Asks before downloading anything', 'new version'),
+  ] },
+];
+
+// ---------- drawing ----------
+// Rows showing something that another control changed read it again.
+const sync = () => { for (const el of document.querySelectorAll('.p-settings [data-sync]')) el.sync(); };
+const synced = (el, fn) => { el.dataset.sync = '1'; el.sync = fn; return el; };
+function row({ icon, title, sub, onclick, trailing }) {
+  return h('button.srow2', { onclick }, icon ? ic(icon) : h('span.gap'), h('span.lbl', h('b', title), sub && h('small', sub)), trailing);
 }
 const section = (name) => h('h3.sec', name);
 function sub(title, build) {
   const p = page({ cls: 'settings', hdr: h('div.bar', h('button.ib', { onclick: () => pop(), 'aria-label': 'Back' }, ic('back')), h('h1.pt', title)) });
   build(p.body, p); push(p); return p;
 }
+function draw(it) {
+  if (it.type === 'head') return section(it.title);
+  if (it.type === 'custom') return it.build();
+  const text = () => (typeof it.sub === 'function' ? it.sub() : it.sub);
+  if (it.type === 'action') {
+    const r = row({ icon: it.icon, title: it.title, sub: text(), onclick: it.run });
+    return typeof it.sub === 'function' ? synced(r, () => { r.querySelector('small').textContent = text(); }) : r;
+  }
+  if (it.type === 'choice') {
+    const value = () => String(setting(it.key)), label = () => (it.options.find(([v]) => v === value()) || [0, value()])[1];
+    const r = row({ icon: it.icon, title: it.title, sub: label(), onclick: async () => {
+      const v = await pick({ title: it.title, value: value(), options: it.options }); if (v == null) return;
+      await (it.set ? it.set(v) : setSetting(it.key, v)); sync();
+    } });
+    return synced(r, () => { r.querySelector('small').textContent = label(); });
+  }
+  const isOn = () => (it.get ? it.get() : !!setting(it.key));
+  const knob = h('span.sw', h('i'));
+  const r = row({ icon: it.icon, title: it.title, sub: text(), trailing: knob, onclick: async () => { const on = !isOn(); await (it.set ? it.set(on) : setSetting(it.key, on)); sync(); } });
+  r.setAttribute('role', 'switch');
+  const paint = () => { knob.classList.toggle('on', isOn()); r.setAttribute('aria-checked', String(isOn())); };
+  paint(); return synced(r, paint);
+}
+function qualityOptions() {
+  const cur = () => (setting('dataSaver') ? '480' : ['auto', '1080'].includes(String(setting('quality'))) ? String(setting('quality')) : 'adv');
+  const OPTS = [['1080', 'Auto', 'Plays up to 1080p'], ['auto', 'Higher picture quality', 'Plays the highest resolution, which uses more data'], ['480', 'Data saver', `${setting('dataSaverRes')}p or lower, to use less mobile data`], ['adv', 'Choose a resolution', null]];
+  const choose = async (v) => {
+    if (v === 'adv') {
+      const r = await pick({ title: 'Resolution', value: String(setting('quality')), options: [['auto', 'Highest'], ['2160', '2160p'], ['1440', '1440p'], ['1080', '1080p'], ['720', '720p'], ['480', '480p'], ['360', '360p']] });
+      if (!r) return; await setSetting('dataSaver', false); await setSetting('quality', r);
+    } else if (v === '480') await setSetting('dataSaver', true);
+    else { await setSetting('dataSaver', false); await setSetting('quality', v); }
+    sync();
+  };
+  const box = h('div.qopts');
+  const paint = () => box.replaceChildren(...OPTS.map(([v, title, text]) => h('button.srow2.opt' + (cur() === v ? '.sel' : ''), { onclick: () => choose(v) }, h('span.rd'),
+    h('span.lbl', h('b', title), h('small', v === 'adv' ? (cur() === 'adv' ? 'Now ' + setting('quality') + 'p' : 'Pick one yourself') : text)))));
+  paint(); return synced(box, paint);
+}
+
+// Every option that matches what was typed, the likeliest first. Where names match, options that only mention the words are left out.
+function results(q) {
+  const words = q.split(/\s+/).map((w) => new RegExp('(?:^|[^a-z0-9])' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'));
+  const has = (...text) => { const all = text.filter(Boolean).join(' '); return words.every((w) => w.test(all)); };
+  const found = [];
+  for (const pg of PAGES) {
+    const items = []; let best = 0, under = '';
+    for (const it of pg.items) {
+      if (it.type === 'head') { under = it.title; continue; }
+      // worth most when the words are in its name, then in what else it is known by, then in the heading it is under
+      const named = (has(it.title) ? 3 : 0) + (has(it.k) ? 2 : 0) + (has(pg.title, under) ? 2 : 0);
+      const score = named || (has(pg.title, under, it.title, typeof it.sub === 'function' ? it.sub() : it.sub, it.k, ...(it.options || []).map((o) => o[1])) ? 1 : 0);
+      if (score) { items.push({ it, score }); best = Math.max(best, score); }
+    }
+    if (items.length) found.push({ pg, items, best });
+  }
+  if (!found.length) return [h('p.s-none', `No setting matches “${q}”. Try another word.`)];
+  const least = found.some((x) => x.best > 1) ? 2 : 1;
+  return found.filter((x) => x.best >= least).sort((a, b) => b.best - a.best)
+    .flatMap(({ pg, items }) => [h('h3.sec', h('button.crumb', { onclick: () => openPage(pg) }, pg.title, ic('right'))), ...items.filter((x) => x.score >= least).map((x) => draw(x.it))]);
+}
+function openPage(pg) { sub(pg.title, (b) => b.append(...pg.items.map(draw))); }
+function home() {
+  const out = [row({ icon: 'you', title: S.account ? S.account.name : 'Sign in', sub: S.account ? 'Switch account or sign out' : 'Sync your history, playlists and subscriptions', onclick: () => (S.account ? app.accountMenu() : app.signIn()) })];
+  let at = '';
+  for (const pg of PAGES) {
+    if (pg.section !== at) { at = pg.section; out.push(section(at)); }
+    out.push(row({ icon: pg.icon, title: pg.title, sub: pg.about, onclick: () => openPage(pg) }));
+  }
+  return out;
+}
 export function openSettings() {
-  sub('Settings', (b) => {
-    b.append(
-      row({ icon: 'you', title: S.account ? S.account.name : 'Sign in', sub: S.account ? 'Switch account or sign out' : 'Sync your history, playlists and subscriptions', onclick: () => (S.account ? app.accountMenu() : app.signIn()) }),
-      row({ icon: 'settings', title: 'General', sub: 'Appearance, start page', onclick: general }),
-      row({ icon: 'tune', title: 'Customize layout', sub: 'Order of the tabs and buttons', onclick: customize }),
-      row({ icon: 'play', title: 'Autoplay', sub: 'Play the next video automatically', toggle: { key: 'autoplayMode', invert: false }, onclick: null }),
-      row({ icon: 'tune', title: 'Video quality preferences', sub: 'Resolution, codec, frame rate', onclick: quality }),
-      row({ icon: 'cc', title: 'Captions', sub: 'Show captions by default', onclick: captions }),
-      row({ icon: 'storage', title: 'Data saving', sub: 'Lower quality to use less data', onclick: dataSaving }),
-      row({ icon: 'history', title: 'History & privacy', sub: 'Watch history, search history', onclick: privacy }),
-      row({ icon: 'sparkle', title: 'SponsorBlock', sub: 'Skip sponsors and other segments', onclick: sponsor }),
-      row({ icon: 'tune', title: 'Check and repair', sub: 'Find and fix problems with the connection, sign-in, video engine and updates', onclick: repair }),
-      row({ icon: 'eye', title: 'Content and extras', sub: 'DeArrow, dislike counts, blocked channels, per-channel memory, backup', onclick: content }),
-      row({ icon: 'info', title: 'About', sub: 'Version, updates, video engine, bug report', onclick: about }));
-    // Autoplay is stored as a mode; the switch flips between "endless" and "off"
-    const ap = b.querySelector('.srow2:nth-child(3) .sw'); if (ap) { ap.classList.toggle('on', setting('autoplayMode') !== 'off'); ap.parentNode.onclick = async () => { const m = setting('autoplayMode') === 'off' ? 'endless' : 'off'; await setSetting('autoplayMode', m); ap.classList.toggle('on', m !== 'off'); }; }
+  sub('Settings', (b, p) => {
+    const find = h('input.sfind', { type: 'search', placeholder: 'Search settings', 'aria-label': 'Search settings', autocapitalize: 'off', spellcheck: 'false' });
+    const list = h('div');
+    const show = () => { const q = find.value.trim().toLowerCase(); list.replaceChildren(...(q ? results(q) : home())); sync(); };
+    find.oninput = show;
+    find.onkeydown = (e) => { if (e.key === 'Enter') find.blur(); };   // puts the keyboard away so the results can be seen
+    p.onShow = show; b.append(find, list); show();
   });
+}
+
+// ---------- actions and the screens of their own ----------
+async function updateEngine() {
+  toast('Updating…');
+  try { toast(String(await window.api.engineUpdate()).slice(0, 80) || 'Done'); } catch (e) { toast(e.message); }
+  sync();
+}
+async function resetAll() {
+  if (!(await confirmDialog('Reset all settings?', 'Your account, history and subscriptions are kept.', 'Reset'))) return;
+  for (const [k, v] of Object.entries(DEFAULTS)) await setSetting(k, v);
+  applyLayout(); sync(); toast('Settings are back to their defaults');
 }
 function customize() {
   sub('Customize layout', (b) => {
@@ -59,46 +210,6 @@ function customize() {
     b.append(row({ icon: 'tune', title: 'Reset to the usual order', onclick: async () => { await setSetting('layout', {}); applyLayout(); toast('Order reset'); pop(); customize(); } }));
   });
 }
-function general() {
-  sub('General', (b) => {
-    const theme = row({ icon: 'dark', title: 'Appearance', sub: { auto: 'Device theme', dark: 'Dark theme', light: 'Light theme' }[setting('theme')], onclick: async () => { const v = await pick({ title: 'Appearance', value: setting('theme'), options: [['auto', 'Device theme'], ['dark', 'Dark theme'], ['light', 'Light theme']] }); if (v) { await setSetting('theme', v); theme.querySelector('small').textContent = { auto: 'Device theme', dark: 'Dark theme', light: 'Light theme' }[v]; } } });
-    b.append(theme, row({ icon: 'shorts', title: 'Hide Shorts', sub: 'Remove Shorts shelves from your feeds', toggle: { key: 'hideShorts' } }),
-      row({ icon: 'play', title: 'End screen suggestions', sub: 'Show "Up next" with a countdown when a video ends', toggle: { key: 'endScreen' } }),
-      row({ icon: 'lock', title: 'Look videos up with my sign-in', sub: 'Much faster to start. If it fails, the video engine on the phone takes over', toggle: { key: 'signinFallback' } }),
-      row({ icon: 'download', title: 'Prepare the next video', sub: 'Look up the next video, and the first videos of the home page and search results, ahead of time (opens almost at once; uses a little battery)', toggle: { key: 'prefetchNext' } }));
-  });
-}
-function quality() {
-  sub('Video quality preferences', (b) => {
-    const cur = () => (setting('dataSaver') ? '480' : String(setting('quality')) === 'auto' ? 'auto' : String(setting('quality')) === '1080' ? '1080' : 'adv');
-    const opts = [['1080', 'Auto', 'Plays up to 1080p'], ['auto', 'Higher picture quality', 'Plays the highest resolution, which uses more data'], ['480', 'Data saver', 'Lower picture quality, uses less data'], ['adv', 'Advanced', 'Choose a resolution']];
-    const draw = () => { b.querySelectorAll('.opt').forEach((n) => n.remove()); const c = cur(); opts.forEach(([v, t, s]) => b.insertBefore(h('button.srow2.opt' + (c === v ? '.sel' : ''), { onclick: async () => { if (v === 'adv') { const r = await pick({ title: 'Resolution', value: String(setting('quality')), options: [['auto', 'Highest'], ['2160', '2160p'], ['1440', '1440p'], ['1080', '1080p'], ['720', '720p'], ['480', '480p'], ['360', '360p']] }); if (r) { await setSetting('dataSaver', false); await setSetting('quality', r); } } else if (v === '480') { await setSetting('dataSaver', true); } else { await setSetting('dataSaver', false); await setSetting('quality', v); } draw(); } }, h('span.rd'), h('span.lbl', h('b', t), h('small', s))), b.firstChild)); [...b.querySelectorAll('.opt')].reverse().forEach((n) => b.appendChild(n)); };
-    b.append(section('Video quality')); draw();
-    b.append(section('Advanced'),
-      row({ icon: 'tune', title: 'Video codec', sub: { auto: 'Automatic (H.264 up to 1080p)', avc1: 'H.264', vp9: 'VP9', av01: 'AV1' }[setting('codec')], onclick: async (r) => { const v = await pick({ title: 'Video codec', value: setting('codec'), options: [['auto', 'Automatic'], ['avc1', 'H.264'], ['vp9', 'VP9'], ['av01', 'AV1']] }); if (v) { await setSetting('codec', v); r.querySelector('small').textContent = v; } } }),
-      row({ icon: 'speed', title: 'Frame rate limit', sub: { 0: 'No limit', 30: '30 fps', 60: '60 fps' }[setting('fps')] || 'No limit', onclick: async (r) => { const v = await pick({ title: 'Frame rate limit', value: String(setting('fps')), options: [['0', 'No limit'], ['30', '30 fps'], ['60', '60 fps']] }); if (v != null) { await setSetting('fps', v); r.querySelector('small').textContent = { 0: 'No limit', 30: '30 fps', 60: '60 fps' }[v]; } } }),
-      row({ icon: 'playlist', title: 'Audio language', sub: setting('audioLang') === 'original' ? 'Original' : setting('audioLang'), onclick: async (r) => { const v = await pick({ title: 'Audio language', value: setting('audioLang'), options: [['original', 'Original'], ['en', 'English'], ['es', 'Spanish'], ['fr', 'French'], ['de', 'German'], ['pt', 'Portuguese'], ['hi', 'Hindi'], ['ja', 'Japanese']] }); if (v) { await setSetting('audioLang', v); r.querySelector('small').textContent = v; } } }));
-  });
-}
-function captions() {
-  sub('Captions', (b) => b.append(row({ icon: 'cc', title: 'Always show captions', toggle: { key: 'subDefaultOn' } }), row({ icon: 'cc', title: 'Include automatic captions', toggle: { key: 'subAllowAuto' } }),
-    row({ icon: 'translate', title: 'Caption language', sub: setting('subLang'), onclick: async (r) => { const v = await pick({ title: 'Caption language', value: setting('subLang'), options: [['en', 'English'], ['es', 'Spanish'], ['fr', 'French'], ['de', 'German'], ['pt', 'Portuguese'], ['hi', 'Hindi'], ['ja', 'Japanese']] }); if (v) { await setSetting('subLang', v); r.querySelector('small').textContent = v; } } })));
-}
-function dataSaving() {
-  sub('Data saving', (b) => b.append(row({ icon: 'storage', title: 'Data saver', sub: 'Plays at ' + setting('dataSaverRes') + 'p or lower', toggle: { key: 'dataSaver' } }), row({ icon: 'phone', title: 'Battery saver', sub: 'Plays at ' + setting('powerRes') + 'p or lower', toggle: { key: 'powerSaver' } })));
-}
-function content() {
-  sub('Content and extras', (b) => {
-    b.append(
-      row({ icon: 'eye', title: 'DeArrow', sub: 'Show crowd-written titles and thumbnails instead of clickbait. Pages already open change next time', toggle: { key: 'dearrow' } }),
-      row({ icon: 'dislike', title: 'Show dislike counts', sub: 'Estimates from Return YouTube Dislike (the video id is sent to it)', toggle: { key: 'showDislikes' } }),
-      row({ icon: 'speed', title: 'Remember speed and captions per channel', toggle: { key: 'rememberPerChannel' } }),
-      row({ icon: 'block', title: 'Blocked channels', sub: 'Channels hidden from Home, Search and suggestions', onclick: blockedList }),
-      section('Backup'),
-      row({ icon: 'share', title: 'Back up settings', sub: 'Shares your settings and blocked channels as text. Your sign-in is never included', onclick: () => { try { window.AndroidBridge.share(backupText(S.settings)); } catch (e) { toast('Could not share: ' + e.message); } } }),
-      row({ icon: 'download', title: 'Restore from a backup', sub: 'Paste the text you saved', onclick: restore }));
-  });
-}
 function blockedList() {
   sub('Blocked channels', (b) => {
     const box = h('div');
@@ -111,17 +222,6 @@ async function restore() {
   if (typeof text !== 'string' || !text.trim()) return;
   try { const r = parseBackup(text, DEFAULTS); for (const [k, v] of Object.entries(r.settings)) await setSetting(k, v); r.restore(); applyLayout(); toast('Restored'); }
   catch (e) { toast(e.message); }
-}
-function privacy() {
-  sub('History & privacy', (b) => b.append(row({ icon: 'history', title: 'Pause watch history', sub: 'Videos you watch will not be added to your history', toggle: { key: 'pauseHistory' } }),
-    row({ icon: 'history', title: 'Send watch history to YouTube', sub: 'When signed in, add what you watch to your YouTube history', toggle: { key: 'syncHistory' } }),
-    row({ icon: 'search', title: 'Pause search history', sub: 'Searches will not be saved', toggle: { key: 'searchHistory', invert: true } }),
-    row({ icon: 'trash', title: 'Clear watch history on this device', onclick: async () => { if (await confirmDialog('Clear watch history?', 'This removes the history kept on this device.', 'Clear')) { localHistory.clear(); toast('History cleared'); } } }),
-    row({ icon: 'trash', title: 'Clear search history', onclick: async () => { if (await confirmDialog('Clear search history?', '', 'Clear')) { searches.clear(); toast('Search history cleared'); } } })));
-}
-function sponsor() {
-  const CATS = [['sponsor', 'Sponsor'], ['selfpromo', 'Unpaid or self promotion'], ['interaction', 'Interaction reminder'], ['intro', 'Intro'], ['outro', 'Endcards and credits'], ['preview', 'Preview or recap'], ['music_offtopic', 'Non-music section'], ['filler', 'Filler']];
-  sub('SponsorBlock', (b) => b.append(row({ icon: 'sparkle', title: 'Skip segments', sub: 'Skips parts that the SponsorBlock community has marked', toggle: { key: 'sponsorblock' } }), section('Skip these'), ...CATS.map(([k, l]) => row({ title: l, toggle: { key: 'sbc_' + k } }))));
 }
 function repair() {
   sub('Check and repair', (b) => {
@@ -154,16 +254,5 @@ function repair() {
     foot.append(h('button.pill', { onclick: run }, 'Check again'), h('button.pill', { onclick: () => fix({ id: 'clearCaches' }) }, 'Clear caches'),
       h('button.pill', { onclick: () => { window.api.share ? window.api.share(results.map((r) => `[${r.status.toUpperCase()}] ${r.title}: ${r.detail}`).join('\n')) : null; } }, 'Share the report'));
     run();
-  });
-}
-function about() {
-  sub('About', (b) => {
-    const ver = (window.AndroidBridge && AndroidBridge.version && AndroidBridge.version()) || '';
-    const eng = h('small', 'Checking…'); b.append(row({ icon: 'info', title: 'App version', sub: ver }),
-      row({ icon: 'download', title: 'Check for updates', sub: 'Looks for a newer version of this app', onclick: () => checkForUpdate(true) }),
-      row({ icon: 'settings', title: 'Check for updates automatically', sub: 'Asks before downloading anything', toggle: { key: 'autoUpdate' } }), h('button.srow2', h('span', { style: 'width:24px;flex:none' }), h('span.lbl', h('b', 'Video engine'), eng)),
-      row({ icon: 'download', title: 'Update the video engine', sub: 'Looks for a newer yt-dlp', onclick: async () => { toast('Updating…'); try { toast(String(await window.api.engineUpdate()).slice(0, 80) || 'Done'); eng.textContent = window.api.engineStatus(); } catch (e) { toast(e.message); } } }),
-      row({ icon: 'share', title: 'Share a bug report', sub: 'Opens the share sheet before anything is sent', onclick: () => app.bugReport() }));
-    try { eng.textContent = window.api.engineStatus(); } catch { eng.textContent = 'not available'; }
   });
 }

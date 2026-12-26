@@ -34,6 +34,6 @@ export function init() {
     else if (st.state === 'cancelled') { busy = false; toast('Update cancelled'); }
     else if (st.state === 'error') { busy = false; toast('Update failed: ' + (st.detail || 'unknown error'), 7000); }
   });
-  // On start: look for an update at most every 12 hours (Settings, About can turn this off).
+  // On start: look for an update at most every 12 hours (Settings, Help and updates can turn this off).
   if (setting('autoUpdate') !== false && Date.now() - ls.get('updChecked', 0) > 12 * 3600 * 1000) setTimeout(() => checkForUpdate(false), 8000);
 }

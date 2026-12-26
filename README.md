@@ -8,14 +8,14 @@ YouTube side done in JavaScript on the device by [youtubei.js](https://github.co
 ## What it does
 
 - **YouTube:** Home, Shorts, Subscriptions and You; voice search and search filters; channels and their Posts; playlists you
-  can edit; comments (read, post, like); live chat (read only); transcripts; volume boost; video downloads that play without a connection; history that syncs with your account, picture-in-picture, full screen, SponsorBlock, captions, and a Customize layout screen
-  (Settings) for the order of the tabs and buttons.
+  can edit; comments (read, post, like); live chat (read only); transcripts; volume boost; video downloads that play without a connection; history that syncs with your account, picture-in-picture, full screen, SponsorBlock, captions. Settings has a search box,
+  and Settings, Appearance changes the order of the tabs and buttons.
 - **Music mode:** one tap on the note in the top bar turns the whole app into a YouTube Music style app (after the 2026 app):
   Home, Search (with Explore) and Library; album, playlist and artist pages; a now-playing screen with lyrics, related songs
   and a queue you can reorder; your music library (save albums and playlists, like songs, subscribe to artists, make, edit
   and delete playlists); downloads that play without a connection; a sleep timer; background playback with lock-screen and
   notification controls.
-- **Updates itself:** looks for a newer release on GitHub (at most every 12 hours, or Settings, About, Check for updates),
+- **Updates itself:** looks for a newer release on GitHub (at most every 12 hours, or Settings, Help and updates, Check for updates),
   checks the download against the release's SHA-256 and hands it to Android's installer, which asks before installing.
 - **Check and repair** (Settings): tests the connection, whether YouTube asks this connection to prove it is not a bot,
   the sign-in, the video engine and the settings, and offers a fix for each problem.
@@ -43,7 +43,7 @@ YouTube hands out full-length stream addresses only to clients that carry a proo
 the app cannot get. yt-dlp deals with that, so the app bundles it through the
 [youtubedl-android](https://github.com/yausername/youtubedl-android) library (a Python runtime plus yt-dlp inside the app).
 The engine starts when the app starts, checks for a newer yt-dlp once a day, and can be updated by hand in Settings,
-About or from Check and repair. Its state is shown in Settings, About.
+Help and updates or from Check and repair. Its state is shown in the same place.
 
 Media requests to YouTube's video servers are answered by the shell in bounded 2 MB pieces (`MainActivity.media`), because
 those servers refuse open-ended ranges, which is what a video element asks for.

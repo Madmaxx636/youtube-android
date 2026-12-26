@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Settings has a search box. Type what you are after ("dark mode", "captions", "not playing") and the matching settings appear, ready to change.
+- The settings pages are reorganized into App, Watching and More, and each option has one home. Check and repair, updating the video engine, updates and the bug report are together under Help and updates; history, backup and restore under Privacy and data; data saver and battery saver on the same page as video quality.
+- New switches for things the app already did but that could not be changed: resuming a video where you stopped, remembering the playback speed, and picture-in-picture when you leave the app. Volume boost and audio language are on a new Audio page.
+- Reset all settings, which keeps your account, history and subscriptions.
+- Pictures ease in instead of popping into place, buttons show when they are pressed, and on a tablet the settings no longer stretch across the whole screen.
+
 ## 0.8.4
 
 - Fixed: the suggested videos were missing from the page under a video (since 0.2.4). They are back, and on a wide screen they sit beside the video again.
