@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.9.0
+
+The missing features in Music, and settings that are easier to find.
+
+Settings:
 
 - Settings has a search box. Type what you are after ("dark mode", "captions", "not playing") and the matching settings appear, ready to change.
 - The settings pages are reorganized into App, Watching and More, and each option has one home. Check and repair, updating the video engine, updates and the bug report are together under Help and updates; history, backup and restore under Privacy and data; data saver and battery saver on the same page as video quality.
